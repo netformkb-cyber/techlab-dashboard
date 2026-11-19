@@ -567,8 +567,12 @@ const CLOUD_ROW = 'main';
 
 
 const KPI_LABELS = ["공법(품질) 안정화","신규 제품 개발","기술 인증 및 판로 확장","연구소업무 자동화","OBM운영지원","올리뉴 런칭 기반 구축"];
-function CATS(){return (state.kpis||[]).map(k=>k.label);}   // 전략목표 목록·순서 = state.kpis
+function CATS(src){return ((src||state).kpis||[]).map(k=>k.label);}   // 전략목표 목록·순서 = state.kpis
 const STATUSES = ["미시작","준비중","진행중","운영중","완료"];
+/* 상태 = ① 수동 지정(statusManual: 운영중·보류·제외) 이 있으면 그 값, ② 없으면 진행률 구간으로 자동.
+   보류·제외 로 '명시 지정'된 업무만 진행률·건수 집계에서 빠진다(상태값 누락은 자동=집계 포함). */
+const MANUAL_STATUSES = ["운영중","보류","제외"];
+const EXCLUDED_STATUSES = ["보류","제외"];
 const MISC = "기타업무";
 /* 통합 도구 보드 기본 목록 — 처음 한 번만 데이터에 들어가고, 이후에는 화면에서 추가·수정·삭제 (팀 전체 공유) */
 const DEFAULT_LINKS=[
@@ -654,8 +658,7 @@ function seed(){
   };
 }
 function uid(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-let state = load();
-rollupAll();
+let state = load();   // load() 안에서 migrate → normalizeState(진행률·상태·KPI 재계산)까지 수행
 function migrate(s){
   if(!s.members)s.members=[];
   if(!s._mig_ijh){
@@ -724,24 +727,59 @@ function migrate(s){
     });
     s._mig_owners=true;
   }
+  if(!s._mig_status){   // 상태값 정리(2026-11-19) — 예전 status 는 화면에 쓰이지 않던 초기값이라 진행률과 어긋난 경우가 많음
+    (s.tasks||[]).forEach(t=>{   // 값을 지우지 않고 statusLegacy 로 보존 → 수정 창에서 확인 후 필요하면 '운영중' 등으로 지정
+      if(t.status&&t.statusManual===undefined&&t.status!==statusFromProgress(calcTaskProgress(t)))t.statusLegacy=t.status;
+    });
+    s._mig_status=true;
+  }
   if(!Array.isArray(s.links))s.links=JSON.parse(JSON.stringify(DEFAULT_LINKS));   // 통합 도구 보드 목록
   return s;
 }
 function load(){
   try{
     const r=localStorage.getItem(LS_KEY);let s=r?JSON.parse(r):seed();
-    return migrate(s);
-  }catch(e){return migrate(seed());}
+    return normalizeState(migrate(s));
+  }catch(e){return normalizeState(migrate(seed()));}
+}
+/* 원본 데이터 → 계산값 일괄 재계산 (불러오기·저장·동기화·복원 직후 항상 실행 → 저장 데이터와 화면이 같은 값) */
+function normalizeState(s){
+  if(!s||typeof s!=='object')return s;
+  if(!Array.isArray(s.tasks))s.tasks=[];
+  if(!Array.isArray(s.kpis))s.kpis=[];
+  if(!Array.isArray(s.members))s.members=[];
+  s.tasks.forEach(t=>{
+    if(!Array.isArray(t.assignees))t.assignees=[];
+    if(!Array.isArray(t.subtasks))t.subtasks=[];
+    t.subtasks.forEach(st=>{if(!Array.isArray(st.owners))st.owners=[];st.progress=clampPct(st.progress);});
+    t.progress=calcTaskProgress(t);
+    if(t.statusManual!==undefined&&!MANUAL_STATUSES.includes(t.statusManual))delete t.statusManual;
+    t.status=taskStatus(t);   // 표시 상태 사본(계산값). 수동 지정은 statusManual 에만 저장
+  });
+  s.kpis.forEach(k=>{const r=parseKpi(k.frac);k.actual=r?r.actual:null;k.target=r?r.target:null;k.unit=r?r.unit:'';k.pct=r?r.pct:null;});
+  return s;
 }
 function save(){
-  localStorage.setItem(LS_KEY,JSON.stringify(state));
-  if(cloudOn&&sb&&!applyingRemote){clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(cloudPush,400);}
+  normalizeState(state);
+  localSeq++;
+  persistLocal();
+  if(cloudOn&&sb&&cloudReady){clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(cloudPush,400);}
+  updateSyncBadge();
 }
 /* cloud state */
-let sb=null, cloudOn=false, cloudReady=false, applyingRemote=false, cloudSaveTimer=null, cloudErr='';
+let sb=null, cloudOn=false, cloudReady=false, cloudSaveTimer=null, cloudErr='';
+const CLIENT_ID='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);   // 이 탭(브라우저 창) 식별자
+const LS_BASE=LS_KEY+'-base', LS_PAIR=LS_KEY+'-pair';
+let syncBase=null, syncBaseAt=null;   // 마지막으로 서버와 일치를 확인한 데이터 · 그 행의 updated_at(조건부 저장 기준)
+let localSeq=0, pushedSeq=0, pushing=false, pushAgain=false, pushFailN=0, pushRetryTimer=null, initRetryTimer=null, syncErr='', pendingRemote=null;
+const myPushAt=[];   // 내가 보낸 저장의 updated_at (실시간 메아리 판별용)
+function persistLocal(){
+  try{localStorage.setItem(LS_KEY,JSON.stringify(state));localStorage.setItem(LS_PAIR,JSON.stringify({by:CLIENT_ID,seq:localSeq}));}catch(e){}
+}
 function cloudPayload(){
-  const c=JSON.parse(JSON.stringify(state));
+  const c=JSON.parse(JSON.stringify(normalizeState(state)));
   (c.tasks||[]).forEach(t=>{delete t._open;});
+  delete c._rev;
   return c;
 }
 
@@ -766,9 +804,50 @@ const todayStr=()=>{const d=new Date();return d.toISOString().slice(0,10)};
 function badgeClass(s){return{'완료':'b-done','운영중':'b-op','진행중':'b-op','준비중':'b-rdy','미시작':'b-none'}[s]||'b-none'}
 function dotColor(s){return{'완료':'#0f766e','운영중':'#15803d','진행중':'#15803d','준비중':'#c2410c','미시작':'#d3cec2'}[s]||'#d3cec2'}
 function statusFromProgress(p){p=p||0;if(p>=100)return '완료';if(p>=81)return '운영중';if(p>=41)return '진행중';if(p>=1)return '준비중';return '미시작';}
-function taskStatus(t){return statusFromProgress(t.progress||0);}
+function manualStatus(t){return (t&&MANUAL_STATUSES.includes(t.statusManual))?t.statusManual:'';}
+function taskStatus(t){return manualStatus(t)||statusFromProgress(t.progress||0);}
 function allAssignees(){return (state.members||[]).slice()}
-function filteredTasks(){return selAssignee==='전체'?state.tasks:state.tasks.filter(t=>(t.assignees||[]).includes(selAssignee)||(t.subtasks||[]).some(s=>ownersOf(s).includes(selAssignee)))}
+/* ============================================================
+   진행률·집계 공통 계산 — 메인 대시보드·선행지표·그로스보드(PNG)·백업이 모두 이 함수만 사용
+   ① 상위업무 진행률 = 하위업무가 있으면 하위업무 진행률 평균(반올림), 없으면 직접 입력값
+   ② 집계 대상 = '보류'·'제외'로 명시 지정된 업무를 뺀 전부 (하위업무 없는 미착수 0% 포함)
+      ※ 선행지표 화면의 '미시작 숨김'은 목록 표시만 바꾸고 계산에는 영향 없음
+   ③ 개인 필터 = 후행지표 담당자 또는 하위업무 담당자인 업무(업무 단위 진행률 사용)
+   ④ 평균 = 집계 대상 업무 진행률의 단순 평균(반올림) — 전략목표·개인·팀 평균 모두 동일
+============================================================ */
+function clampPct(v){v=Number(v);if(!isFinite(v))return 0;return Math.max(0,Math.min(100,v));}
+function roundPct(x){return Math.round(parseFloat(Number(x).toPrecision(12)));}   // 14.499999… 같은 부동소수 오차 보정 후 반올림
+function calcTaskProgress(t){
+  const subs=(t&&t.subtasks)||[];
+  if(!subs.length)return roundPct(clampPct(t&&t.progress));
+  return roundPct(subs.reduce((a,s)=>a+clampPct(s.progress),0)/subs.length);
+}
+function isExcluded(t){return EXCLUDED_STATUSES.includes(manualStatus(t));}
+function inScope(t,who){return who==='전체'||(t.assignees||[]).includes(who)||(t.subtasks||[]).some(s=>ownersOf(s).includes(who));}
+function summarize(list){
+  const inc=(list||[]).filter(t=>!isExcluded(t));
+  const n=inc.length, done=inc.filter(t=>taskStatus(t)==='완료').length, op=inc.filter(t=>taskStatus(t)==='운영중').length;
+  return {n,done,op,running:n-done,rate:n?roundPct(done/n*100):0,
+    avg:n?roundPct(inc.reduce((a,t)=>a+clampPct(t.progress),0)/n):0, excluded:(list||[]).length-n};
+}
+function exclNote(s){return s.excluded?` (보류·제외 ${s.excluded}건 별도)`:'';}
+function orphanCats(src){const S=src||state,cl=CATS(S);return [...new Set((S.tasks||[]).map(t=>t.category))].filter(c=>c&&!cl.includes(c)&&c!==MISC);}
+/* KPI(후행 KPI 목표) "실적/목표단위" 예) 40/85%, 5/50개, 0/3억원 → 실적·목표·단위·달성률 분리 (진척률과는 별개 지표) */
+function parseKpi(frac){
+  const m=/^\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([^\d\s\/]*)\s*\/\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)\s*$/.exec(String(frac||''));
+  if(!m)return null;
+  const a=parseFloat(m[1].replace(/,/g,'')), tg=parseFloat(m[3].replace(/,/g,'')), ua=m[2].trim(), u=m[4].trim();
+  if(!isFinite(a)||!isFinite(tg))return null;
+  if(ua&&u&&!u.startsWith(ua))return null;   // 실적·목표 단위가 다르면(예: 5천만/3억원) 계산하지 않음
+  return {actual:a,target:tg,unit:u||ua,pct:tg>0?roundPct(a/tg*100):null};
+}
+function kpiHint(frac){
+  if(!String(frac||'').trim())return '';
+  const r=parseKpi(frac);
+  if(!r||r.pct===null)return '⚠ 「실적/목표+단위」 형식(예: 40/85%, 5/50개, 1.5/3억원)일 때 달성률이 자동 계산됩니다.';
+  return `실적 ${r.actual} / 목표 ${r.target}${r.unit?' '+r.unit:''} → 달성률 ${r.pct}% (자동 계산 · 전략목표 진척률과는 별개)`;
+}
+function filteredTasks(who,src){const w=who===undefined?selAssignee:who;const ts=((src||state).tasks)||[];return w==='전체'?ts:ts.filter(t=>inScope(t,w));}
 // 진행 안 된 후행지표: 진행률 0 + 하위업무 없음 → 선행지표 대시보드에서 기본 숨김
 function isIdle(t){return !t.pinned&&(t.progress||0)===0&&!(t.subtasks||[]).length;}   // pinned: 새로 추가한 후행지표는 바로 표시
 function setAssignee(a){selAssignee=a;try{localStorage.setItem('techlab-sel-assignee',a);}catch(_){}}
@@ -830,7 +909,7 @@ function renameMember(i){
   if(state.members.includes(v)){toast('이미 있는 이름입니다');return;}
   state.members[i]=v;
   forEachOwnerList(arr=>{const k=arr.indexOf(old);if(k>=0)arr[k]=v;});
-  if(selAssignee===old)selAssignee=v;
+  if(selAssignee===old)setAssignee(v);   // 선택 상태도 저장(새로고침 후 빈 화면 방지)
   save();render();openMemberModal();toast(old+' → '+v+' 변경됨');
 }
 function delMember(i){
@@ -838,7 +917,7 @@ function delMember(i){
   if(!confirm(m+' 담당자를 삭제할까요?\n(후행지표·하위업무의 담당자 지정에서도 모두 제외됩니다. 항목 자체는 유지)'))return;
   state.members.splice(i,1);
   forEachOwnerList(arr=>{const k=arr.indexOf(m);if(k>=0)arr.splice(k,1);});
-  if(selAssignee===m)selAssignee='전체';
+  if(selAssignee===m)setAssignee('전체');
   save();render();openMemberModal();toast(m+' 삭제됨');
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2000)}
@@ -849,13 +928,9 @@ function barColor(p){
   if(p>0)return '#e2704a';
   return '#e4e0d6';
 }
-// 하위업무 → 후행지표 자동 롤업(하위업무 평균)
-function rollupTask(t){
-  const subs=t.subtasks||[];
-  if(!subs.length)return; // 하위업무 없으면 수동 진행률 유지
-  t.progress=Math.round(subs.reduce((a,s)=>a+(s.progress||0),0)/subs.length);
-}
-function rollupAll(){(state.tasks||[]).forEach(rollupTask);}
+// 하위업무 → 후행지표 자동 롤업(하위업무 평균, 하위업무 없으면 직접 입력값 유지) — calcTaskProgress 와 동일 기준
+function rollupTask(t){if(t)t.progress=calcTaskProgress(t);}
+function rollupAll(){normalizeState(state);}
 function dlFlag(dl,pct){
   if(!dl)return null;
   if((pct||0)>=100)return{cls:'dl-ok',dot:'dot-ok',txt:'완료'};   // 완료 건은 초과 표시 안 함
@@ -891,6 +966,7 @@ function goHome(){viewHist=[];setView('dashboard',true);}
 function backBtnHTML(){return viewHist.length?`<button class="btn-back" onclick="goBack()" title="뒤로">←</button>`:'';}
 function render(){
   const m=$('#main');
+  if(selAssignee!=='전체'&&!(state.members||[]).includes(selAssignee))setAssignee('전체');   // 삭제·이름변경된 담당자(다른 PC 포함)
   if(view==='dashboard')m.innerHTML=viewDashboard();
   else if(view==='leading'){m.innerHTML=viewLeading();bindLeading();}
   else if(view==='tools')m.innerHTML=viewTools();
@@ -902,19 +978,14 @@ function render(){
 ============================================================ */
 function viewDashboard(){
   const mainTasks=state.tasks.filter(t=>t.category!==MISC);
-  const total=mainTasks.length;
-  const done=mainTasks.filter(t=>taskStatus(t)==='완료').length;
-  const op=mainTasks.filter(t=>taskStatus(t)==='운영중').length;
-  const rate=total?Math.round(done/total*100):0;
-  const running=total-done;
-  const catAvg={};
+  const S=summarize(mainTasks);   // 공통 계산(보류·제외만 빠짐) — 건수·완료·운영·평균 모두 같은 대상
+  const total=S.n, done=S.done, op=S.op, rate=S.rate, running=S.running;
+  const catAvg={}, catSum={};
   const CL=CATS();
-  CL.forEach(c=>{const ts=mainTasks.filter(t=>t.category===c);catAvg[c]=ts.length?Math.round(ts.reduce((a,t)=>a+(t.progress||0),0)/ts.length):0;});
-  const avg=CL.length?Math.round(CL.reduce((a,c)=>a+(catAvg[c]||0),0)/CL.length):0;
   // 기타업무도 메인에 카드로 표시(팀 평균·현황 집계에서는 제외)
-  const miscTs=state.tasks.filter(t=>t.category===MISC);
-  catAvg[MISC]=miscTs.length?Math.round(miscTs.reduce((a,t)=>a+(t.progress||0),0)/miscTs.length):0;
-  const GL=[...CL,MISC];
+  const GL=[...CL,...orphanCats(),MISC];
+  GL.forEach(c=>{const s=summarize(state.tasks.filter(t=>t.category===c));catSum[c]=s;catAvg[c]=s.avg;});
+  const avg=S.avg;   // 팀 평균 = 후행지표(기타업무 제외) 진행률 평균 — 선행지표·그로스보드 '전체'와 같은 기준
 
   // 전략목표 카드 (평소엔 진척률만, 클릭 시 카드 안에서 후행지표 인라인 펼침)
   const dlChip=(dl,p)=>{const f=dlFlag(dl,p);return dl?`<span class="gs-dl">📅 ${dl}${f?` <span class="dl-flag ${f.cls}">${f.txt}</span>`:''}</span>`:'';};
@@ -942,13 +1013,13 @@ function viewDashboard(){
     const open=selDashCat===c;
     return `<div class="goal-card ${open?'active':''}" onclick="selectDashCat('${c}')">
       <div class="goal-top"><span class="goal-name">${esc(c)}</span><span class="goal-pct">${catAvg[c]}%</span></div>
-      <div class="goal-sub">후행지표 ${ts.length}건${kobj&&kobj.frac?` · 목표 ${esc(kobj.frac)}`:''} <span class="goal-more">${open?'▲ 접기':'▼ 펼치기'}</span></div>
+      <div class="goal-sub">후행지표 ${catSum[c].n}건${exclNote(catSum[c])}${kobj&&kobj.frac?` · 목표 ${esc(kobj.frac)}`:''} <span class="goal-more">${open?'▲ 접기':'▼ 펼치기'}</span></div>
     </div>`;
   };
   const goalDetail=(c)=>{
     const ts=state.tasks.filter(t=>t.category===c).slice().sort((a,b)=>(b.progress||0)-(a.progress||0));
     return `<div class="goal-detail">
-      <div class="gd-head"><b>${esc(c)}</b><span>후행지표 ${ts.length}건 · 평균 ${catAvg[c]}%</span>
+      <div class="gd-head"><b>${esc(c)}</b><span>후행지표 ${catSum[c].n}건${exclNote(catSum[c])} · 평균 ${catAvg[c]}%</span>
         <button class="btn btn-pri btn-sm" onclick="openTaskModal('','${c}')">＋ 후행지표 추가</button></div>
       <div class="gd-body">${ts.map(trowMini).join('')||'<div class="goal-empty">등록된 후행지표가 없습니다.</div>'}</div>
     </div>`;
@@ -1004,14 +1075,15 @@ function viewDashboard(){
 function addCategory(){
   const v=(prompt('새 전략목표 카드 이름')||'').trim();if(!v)return;
   if(CATS().includes(v)||v===MISC){toast('이미 있는 이름입니다');return;}
-  state.kpis.push({label:v,pct:0,frac:''});save();render();if(view==='leading')bindLeading();toast(v+' 카드 추가됨');
+  state.kpis.push({label:v,frac:''});save();render();if(view==='leading')bindLeading();toast(v+' 카드 추가됨');   // pct·실적·목표·단위는 normalizeState 가 frac 에서 계산
 }
 function editCategory(c){
   const tasks=state.tasks.filter(t=>t.category===c);
   openModal(`
     <h3>전략목표 카드 수정</h3>
     <div class="fld"><label>이름</label><input id="cat-name" value="${esc(c)}"></div>
-    <div class="fld"><label>목표(참고용)</label><input id="cat-frac" value="${esc((state.kpis.find(k=>k.label===c)||{}).frac||'')}" placeholder="예) 40/85%"></div>
+    <div class="fld"><label>목표(참고용)</label><input id="cat-frac" value="${esc((state.kpis.find(k=>k.label===c)||{}).frac||'')}" placeholder="예) 40/85%" oninput="document.getElementById('cat-calc').textContent=kpiHint(this.value)">
+      <div class="hint" id="cat-calc">${esc(kpiHint((state.kpis.find(k=>k.label===c)||{}).frac))}</div></div>
     <div class="modal-foot">
       <button class="btn btn-line btn-sm" style="margin-right:auto;color:#d33" onclick="delCategory('${esc(c)}')" ${tasks.length?'disabled title="후행지표가 있으면 삭제할 수 없습니다" style="margin-right:auto;opacity:.45"':''}>🗑 카드 삭제${tasks.length?` (후행지표 ${tasks.length}건)`:''}</button>
       <button class="btn btn-line" onclick="closeModal()">취소</button>
@@ -1048,24 +1120,25 @@ function toggleDashTask(id){selDashTask=(selDashTask===id)?null:id;render();}
 function viewLeading(){
   const people=allAssignees();
   const chips=['전체',...people].map(p=>{
-    const cnt=p==='전체'?state.tasks.length:state.tasks.filter(t=>(t.assignees||[]).includes(p)).length;
+    const cnt=filteredTasks(p).length;   // 칩 숫자 = 그 담당자를 선택했을 때 보이는 업무 수(하위업무 담당 포함, 필터와 같은 기준)
     return `<button class="chip ${selAssignee===p?'active':''}" data-assignee="${esc(p)}">${esc(p)}<span class="c">${cnt}</span></button>`;
   }).join('');
 
   const tasksAll=filteredTasks();
   const idleCnt=tasksAll.filter(isIdle).length;
-  const tasks=showHidden?tasksAll:tasksAll.filter(t=>!isIdle(t));
+  const tasks=showHidden?tasksAll:tasksAll.filter(t=>!isIdle(t));   // 목록 표시용(미시작 숨김) — 계산은 tasksAll 기준
   let cnt1=0,over=0;const wk=todayStr();
-  tasks.forEach(t=>visSubs(t).forEach(s=>{cnt1++;if(s.deadline&&s.deadline<wk&&(s.progress||0)<100)over++;}));
-  const behind=tasks.filter(t=>t.category!==MISC);
-  const avgAll=behind.length?Math.round(behind.reduce((a,t)=>a+(t.progress||0),0)/behind.length):0;
+  tasksAll.forEach(t=>visSubs(t).forEach(s=>{cnt1++;if(s.deadline&&s.deadline<wk&&(s.progress||0)<100)over++;}));
+  const SB=summarize(tasksAll.filter(t=>t.category!==MISC));
+  const avgAll=SB.avg;
 
   // group by 전략목표 (KPI categories); 기타업무 rendered separately
-  const groups={};
+  const groups={}, groupsAll={};
   tasks.forEach(t=>{(groups[t.category]=groups[t.category]||[]).push(t)});
-  const stratCats=[...CATS(),...Object.keys(groups).filter(c=>!CATS().includes(c)&&c!==MISC)];   // 빈 카드도 표시(추가 후 바로 보임)
-  const stratCards=stratCats.map(c=>strategyCard(c,groups[c]||[],false)).join('');
-  const miscCard=strategyCard(MISC,groups[MISC]||[],true);
+  tasksAll.forEach(t=>{(groupsAll[t.category]=groupsAll[t.category]||[]).push(t)});
+  const stratCats=[...CATS(),...Object.keys(groupsAll).filter(c=>!CATS().includes(c)&&c!==MISC)];   // 빈 카드도 표시(추가 후 바로 보임)
+  const stratCards=stratCats.map(c=>strategyCard(c,groups[c]||[],false,groupsAll[c]||[])).join('');
+  const miscCard=strategyCard(MISC,groups[MISC]||[],true,groupsAll[MISC]||[]);
 
   return `
     <div class="page-head">
@@ -1083,7 +1156,7 @@ function viewLeading(){
           <div class="ac-title" style="display:flex;justify-content:space-between;align-items:center">담당자 <button class="btn btn-line btn-sm" onclick="openMemberModal()" title="담당자 추가/변경/삭제">⚙ 관리</button></div>
           <div class="ac-list">${chips}</div>
           <div class="ac-stats">
-            <div class="row"><span>후행지표</span><b>${behind.length}</b></div>
+            <div class="row"><span>후행지표</span><b>${SB.n}</b></div>
             <div class="row"><span>하위업무</span><b>${cnt1}</b></div>
             <div class="row ${over?'warn':''}"><span>마감 초과</span><b>${over}</b></div>
             <div class="row"><span>평균 진척</span><b>${avgAll}%</b></div>
@@ -1096,17 +1169,19 @@ function viewLeading(){
     </div>`;
 }
 
-function strategyCard(cat,tasks,isMisc){
-  const avg=tasks.length?Math.round(tasks.reduce((a,t)=>a+(t.progress||0),0)/tasks.length):0;
+function strategyCard(cat,tasks,isMisc,calcList){
+  const all=calcList||tasks;            // 계산 대상(숨긴 미시작 포함)
+  const s=summarize(all), avg=s.avg;
+  const hiddenN=all.length-tasks.length;
   const arr=[...tasks.filter(t=>(t.progress||0)<100),...tasks.filter(t=>(t.progress||0)>=100)];   // 완료(100%)는 맨 아래, 나머지는 등록·드래그 순서
   const cards=arr.map(leadCard).join('');
-  const empty=tasks.length?'':`<div class="sg-empty">${isMisc?'그 외 업무를 여기에 추가하세요.':'후행지표 없음 — 아래에서 업무를 추가하세요.'}</div>`;
+  const empty=tasks.length?'':`<div class="sg-empty">${hiddenN?`미시작 후행지표 ${hiddenN}건 — 「미시작 후행지표 보기」에서 열 수 있어요.`:(isMisc?'그 외 업무를 여기에 추가하세요.':'후행지표 없음 — 아래에서 업무를 추가하세요.')}</div>`;
   const addBtn=isMisc?`<button class="add-misc" onclick="addMisc()">＋ 기타업무 추가</button>`:`<button class="add-misc" onclick="openTaskModal('',this.closest('.sg-card').dataset.cat)">＋ 업무 추가</button>`;
   return `
     <div class="sg-card${isMisc?' misc':''}" data-cat="${esc(cat)}">
       <div class="sg-head">
         ${isMisc?'':`<span class="drag-handle cat-handle" draggable="true" data-cat="${esc(cat)}" title="드래그하여 카드 순서 변경">⠿</span>`}
-        <div class="sg-ttl"><b>${esc(cat)}</b><div class="sg-sub">${isMisc?'그 외 업무':'전략목표'} · 후행지표 ${tasks.length}건</div></div>
+        <div class="sg-ttl"><b>${esc(cat)}</b><div class="sg-sub">${isMisc?'그 외 업무':'전략목표'} · 후행지표 ${s.n}건${exclNote(s)}${hiddenN?` · 미시작 ${hiddenN}건 숨김`:''}</div></div>
         <span class="sg-bar"><span style="width:${avg}%;background:${barColor(avg)}"></span></span>
         <span class="sg-pct">${avg}%</span>
         ${isMisc?'':`<button class="icon-btn" onclick="editCategory('${esc(cat)}')" title="카드 이름·목표 수정 / 삭제">✎</button>`}
@@ -1381,21 +1456,22 @@ function gbTaskCard(t){
   const subs=visSubs(t).map(s=>`<div class="gb-lead"><span>${esc(s.title||'-')}</span>${all?ownTag(ownersText(s)):''}<b>${s.progress||0}%</b></div>`).join('');
   return `<div class="gb-card">
     <div class="gb-card-h">
-      <span class="gb-t">${esc(t.title)}</span>
+      <span class="gb-t">${esc(t.title)}${isExcluded(t)?ownTag(manualStatus(t)+' · 평균 제외'):''}</span>
       <span class="gb-p">${gbBar(t.progress)}<b>${t.progress||0}%</b></span>
     </div>
     ${subs?`<div class="gb-subs">${subs}</div>`:''}
   </div>`;
 }
-function buildGrowthBoard(weekLabel){
+function buildGrowthBoard(weekLabel,src){   // src: 지난 주 기록 등 다른 데이터(없으면 현재 데이터) — 전역 state 를 바꾸지 않음
+  const S0=src||state;
   const who=selAssignee==='전체'?'기술연구소 전체':selAssignee;
-  const tasks=filteredTasks().filter(t=>t.category!==MISC);
+  const tasks=filteredTasks(selAssignee,S0).filter(t=>t.category!==MISC);
   const groups={};tasks.forEach(t=>{(groups[t.category]=groups[t.category]||[]).push(t)});
-  const cats=CATS().filter(c=>groups[c]);
-  const overall=tasks.length?Math.round(tasks.reduce((a,t)=>a+(t.progress||0),0)/tasks.length):0;
+  const cats=[...CATS(S0),...orphanCats(S0)].filter(c=>groups[c]);
+  const overall=summarize(tasks).avg;   // 선행지표 화면 '평균 진척'과 같은 계산
   const sections=cats.map(cat=>{
     const arr=groups[cat].slice().sort((a,b)=>(b.progress||0)-(a.progress||0));
-    const avg=arr.length?Math.round(arr.reduce((a,t)=>a+(t.progress||0),0)/arr.length):0;
+    const avg=summarize(arr).avg;
     return `<div class="gb-sec">
       <div class="gb-sec-head"><span>${esc(cat)}</span><b>${avg}%</b></div>
       <div class="gb-tasks">${arr.map(gbTaskCard).join('')}</div>
@@ -1406,7 +1482,7 @@ function buildGrowthBoard(weekLabel){
       <div class="gb-h2">달성률 <b>${overall}%</b></div>
     </div><div class="gb-grid">${sections||'<div class="gb-empty">표시할 후행지표가 없습니다.</div>'}</div>`;
 }
-function exportGrowthBoard(weekLabel,onDone){
+function exportGrowthBoard(weekLabel,onDone,src){
   ensureH2C(()=>{
     toast('그로스보드 생성 중…');
     const who=selAssignee==='전체'?'기술연구소 전체':selAssignee;
@@ -1414,7 +1490,7 @@ function exportGrowthBoard(weekLabel,onDone){
     const wrap=document.createElement('div');
     wrap.className='gb-export';
     wrap.style.cssText='position:fixed;left:-99999px;top:0;width:1500px;background:#fff;padding:40px;';
-    wrap.innerHTML=buildGrowthBoard(weekLabel);
+    wrap.innerHTML=buildGrowthBoard(weekLabel,src);
     document.body.appendChild(wrap);
     setTimeout(()=>{
       const fin=()=>{try{document.body.removeChild(wrap);}catch(_){}if(onDone)onDone();};
@@ -1543,7 +1619,7 @@ function delLink(id){
 }
 function openTool(k){const l=(state.links||[]).find(x=>x.id===k);const u=l&&safeUrl(l.url);if(!u){toast('주소가 없습니다');return;}window.open(u,'_blank','noopener');}
 function exportData(){
-  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(cloudPayload(),null,2)],{type:'application/json'});   // 재계산된 최신값 · 화면 전용 표시(_open) 제외
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download=`기술연구소_대시보드_백업_${todayStr()}.json`;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('백업 파일 저장됨 ✔');
@@ -1552,17 +1628,42 @@ function importData(input){
   const f=input.files&&input.files[0];if(!f)return;
   const r=new FileReader();
   r.onload=()=>{
+    let d;
     try{
-      const d=JSON.parse(r.result);
+      const d0=JSON.parse(r.result);
+      d=(d0&&!Array.isArray(d0.tasks)&&d0.snapshot&&Array.isArray(d0.snapshot.tasks))?d0.snapshot:d0;   // 주간 기록 원본 형식도 허용
       if(!d||!Array.isArray(d.tasks))throw 0;
-      if(!confirm('현재 데이터를 이 백업으로 덮어씁니다.\n(클라우드에 연결돼 있으면 팀 전체에 반영됩니다) 계속할까요?'))return;
-      state=migrate(d); rollupAll();
-      localStorage.setItem(LS_KEY,JSON.stringify(state));
-      cloudPush();
-      render();toast('데이터 복원 완료 ✔');
-    }catch(e){toast('불러오기 실패: 올바른 백업 파일이 아닙니다');}
+    }catch(e){toast('불러오기 실패: 올바른 백업 파일이 아닙니다');return;}
+    const chk=checkBackupIds(d,false);
+    if(!confirm(`현재 데이터를 이 백업으로 덮어씁니다.\n후행지표 ${chk.tasks}건 · 하위업무 ${chk.subs}건${chk.fix?`\n(중복·누락 ID ${chk.fix}건은 새 ID로 정리해서 모두 보존)`:''}\n(클라우드에 연결돼 있으면 팀 전체에 반영됩니다) 계속할까요?`))return;
+    replaceState(d);
+    toast(`데이터 복원 완료 ✔ 후행지표 ${state.tasks.length}건`);
   };
   r.readAsText(f);input.value='';
+}
+/* 백업 검사: 업무·하위업무 ID 중복/누락 확인(fix=true 이면 새 ID 부여 — 항목은 지우지 않음) */
+function checkBackupIds(d,fix){
+  const seen=new Set();let n=0,subs=0;
+  (d.tasks||[]).forEach(t=>{
+    if(!t||typeof t!=='object')return;
+    if(!t.id||seen.has(t.id)){n++;if(fix)t.id=uid();}
+    seen.add(t.id);
+    const ss=new Set();
+    (Array.isArray(t.subtasks)?t.subtasks:[]).forEach(s=>{subs++;if(!s||typeof s!=='object')return;if(!s.id||ss.has(s.id)){n++;if(fix)s.id=uid();}ss.add(s.id);});
+  });
+  return {tasks:(d.tasks||[]).length,subs,fix:n};
+}
+/* 백업·주간기록으로 전체 교체 — 재계산 후 저장하고 바로 업로드 */
+function replaceState(d){
+  d=JSON.parse(JSON.stringify(d));
+  d.tasks=(d.tasks||[]).filter(t=>t&&typeof t==='object');
+  checkBackupIds(d,true);
+  if(!d._mig_zero)d._mig_zero=true;   // 복원 데이터에는 '진행률 0 초기화'(최초 1회용) 마이그레이션을 적용하지 않음
+  delete d._rev;
+  state=normalizeState(migrate(d));
+  save();
+  if(cloudOn&&sb&&cloudReady)cloudPush();
+  render();
 }
 /* 주간 스냅샷 → 현재 데이터로 복원 */
 function restoreSnapshot(id){
@@ -1570,10 +1671,8 @@ function restoreSnapshot(id){
   if(!row||!row.data||!row.data.snapshot){toast('기록을 찾을 수 없습니다');return;}
   const wk=(row.data.week||id.replace('snap:',''));
   if(!confirm(`${wk} 기록(${row.data.date||''})으로 되돌립니다.\n현재 데이터는 이 시점 데이터로 덮어써집니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?`))return;
-  state=migrate(JSON.parse(JSON.stringify(row.data.snapshot))); rollupAll();
-  localStorage.setItem(LS_KEY,JSON.stringify(state));
-  cloudPush();
-  render();toast(wk+' 기록으로 복원됨 ✔');
+  replaceState(row.data.snapshot);
+  toast(wk+' 기록으로 복원됨 ✔');
 }
 /* 주간 스냅샷 → JSON 파일로 내려받기 */
 function downloadSnapshot(id){
@@ -1594,7 +1693,7 @@ function saveSnapshotNow(){
     toast(k+' 기록 저장됨 ✔');loadSnapshots();
   });
 }
-function resetData(){if(confirm('모든 데이터를 초기 상태로 되돌립니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?')){state=migrate(seed());rollupAll();localStorage.setItem(LS_KEY,JSON.stringify(state));cloudPush();render();toast('초기화됨');}}
+function resetData(){if(confirm('모든 데이터를 초기 상태로 되돌립니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?')){state=normalizeState(migrate(seed()));save();if(cloudOn&&sb&&cloudReady)cloudPush();render();toast('초기화됨');}}
 
 /* ============================================================
    MODALS (핵심과제 / KPI)
@@ -1617,6 +1716,10 @@ function openTaskModal(id,presetCat){
       <div class="assign-chips" id="m-assign">${chips||'<span class="hint">등록된 담당자가 없습니다 — 선행지표 대시보드의 담당자 ⚙ 관리에서 추가하세요</span>'}</div></div>
     <div class="fld"><label>진행률 (%)</label><input id="m-prog" type="number" min="0" max="100" value="${t?t.progress:0}" ${t&&(t.subtasks||[]).length?'disabled':''}>
       ${t&&(t.subtasks||[]).length?'<div class="hint">하위업무 평균으로 자동 계산됩니다 (수정하려면 하위업무에서 조정)</div>':'<div class="hint">상태(미시작·준비중·진행중·운영중·완료)는 진행률에 따라 자동 표시됩니다. 하위업무를 등록하면 진행률도 자동 계산돼요.</div>'}</div>
+    <div class="fld"><label>상태</label>
+      <select id="m-status">${[['','자동 (진행률 기준'+(t?' · 지금 '+statusFromProgress(t.progress):'')+')'],['운영중','운영중 (구축 후 운영 — 진행률 100%여도 유지)'],['보류','보류 (진행률·건수 집계에서 제외)'],['제외','제외 (진행률·건수 집계에서 제외)']]
+        .map(([v,l])=>`<option value="${v}" ${(manualStatus(t)||'')===v?'selected':''}>${l}</option>`).join('')}</select>
+      <div class="hint">진행률을 바꿔도 여기서 지정한 상태는 그대로 유지됩니다.${t&&t.statusLegacy&&t.statusLegacy!==taskStatus(t)?` <b style="color:var(--amber)">예전 데이터의 상태값 「${esc(t.statusLegacy)}」이(가) 현재 진행률(${t.progress}%)과 맞지 않아 화면에는 「${esc(taskStatus(t))}」로 표시 중입니다. 실제 상태가 다르면 위에서 지정해 저장하세요.</b>`:''}</div></div>
     <div class="modal-foot">
       <button class="btn btn-line" onclick="closeModal()">취소</button>
       <button class="btn btn-pri" onclick="saveTask('${id||''}')">저장</button>
@@ -1626,9 +1729,17 @@ function saveTask(id){
   const cat=$('#m-cat').value, title=$('#m-title').value.trim();
   if(!title){toast('후행지표명을 입력해 주세요');return;}
   const assignees=[...document.querySelectorAll('#m-assign .assign-chip.sel')].map(b=>b.dataset.a);
-  const progress=Math.max(0,Math.min(100,parseInt($('#m-prog').value||0,10)));
-  if(id){const t=state.tasks.find(x=>x.id===id);Object.assign(t,{category:cat,title,assignees,progress});rollupTask(t);}
-  else{state.tasks.push({id:uid(),category:cat,title,assignees,progress,subtasks:[],pinned:true,_open:true});}
+  const progress=clampPct(parseInt($('#m-prog').value||0,10));
+  const sm=($('#m-status')||{}).value||'';
+  const applyStatus=t=>{if(sm)t.statusManual=sm;else delete t.statusManual;delete t.statusLegacy;};   // 상태 지정은 진행률과 별도 필드
+  if(id){
+    const t=state.tasks.find(x=>x.id===id);
+    if(!t){closeModal();toast('다른 곳에서 삭제된 항목이라 저장하지 못했습니다');render();return;}
+    Object.assign(t,{category:cat,title,assignees});
+    if(!(t.subtasks||[]).length)t.progress=progress;   // 하위업무가 있으면 진행률은 하위업무 평균(입력칸 비활성)
+    applyStatus(t);rollupTask(t);
+  }
+  else{const t={id:uid(),category:cat,title,assignees,progress,subtasks:[],pinned:true,_open:true};applyStatus(t);state.tasks.push(t);}
   save();closeModal();render();toast('저장됨');
 }
 function delTask(id){if(confirm('이 후행지표와 하위업무를 모두 삭제할까요?')){state.tasks=state.tasks.filter(t=>t.id!==id);save();render();toast('삭제됨');}}
@@ -1648,7 +1759,7 @@ function moveTask(dragId,beforeId,targetCat){
 }
 function addMisc(){
   const who=(selAssignee!=='전체')?[selAssignee]:[];
-  const t={id:uid(),category:MISC,title:'새 기타업무',assignees:who,status:'진행중',progress:0,subtasks:[],pinned:true};
+  const t={id:uid(),category:MISC,title:'새 기타업무',assignees:who,progress:0,subtasks:[],pinned:true};   // 상태는 진행률 기준 자동
   t._open=true;state.tasks.push(t);save();render();bindLeading();toast('기타업무 추가됨 — ✎로 이름·담당자를 수정하세요');
 }
 
@@ -1659,7 +1770,8 @@ function openMissionKpi(){
     <div class="hint" style="margin:-6px 0 14px">전략목표별 진척률(%)은 소속 후행지표의 평균으로 자동 계산됩니다. 아래는 참고용 목표치만 입력합니다.</div>
     ${state.kpis.map((k,i)=>`
       <div class="fld"><label>${esc(k.label)} — 목표(선택)</label>
-        <input id="kpi-frac-${i}" value="${esc(k.frac)}" placeholder="예) 40/85%, 5/50개, 3억원">
+        <input id="kpi-frac-${i}" value="${esc(k.frac)}" placeholder="예) 40/85%, 5/50개, 0/3억원" oninput="document.getElementById('kpi-calc-${i}').textContent=kpiHint(this.value)">
+        <div class="hint" id="kpi-calc-${i}">${esc(kpiHint(k.frac))}</div>
       </div>`).join('')}
     <div class="modal-foot">
       <button class="btn btn-line" onclick="closeModal()">취소</button>
@@ -1673,45 +1785,175 @@ function saveMissionKpi(){
 }
 
 /* ============================================================
-   CLOUD SYNC
+   CLOUD SYNC — 충돌 안전 저장 (2026-11-19 개선)
+   · 저장은 '마지막으로 확인한 서버 updated_at'과 같을 때만 덮어씀(조건부 저장)
+     → 그 사이 다른 PC가 저장했으면 최신본을 받아 [공통 기준본·내 수정·서버본] 3자 병합 후 다시 저장
+   · 내가 보낸 저장의 실시간 메아리(echo)는 무시 → 연속 수정이 이전 값으로 되돌아가지 않음
+   · 다른 PC 변경을 받을 때도 아직 올리지 못한 내 수정은 병합으로 보존
+   · 입력 중이던 칸(글자·커서)은 화면 갱신 후 그대로 복원
+   · 기준본을 이 브라우저에도 보관 → 오프라인에서 고친 내용도 재접속 시 병합해 업로드
 ============================================================ */
+function clone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
+function stableStr(v){
+  if(v===undefined)return 'undefined';
+  if(v===null||typeof v!=='object')return JSON.stringify(v);
+  if(Array.isArray(v))return '['+v.map(stableStr).join(',')+']';
+  return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stableStr(v[k])).join(',')+'}';
+}
+function same(a,b){return stableStr(a)===stableStr(b);}
+function isObj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function cleanSync(d){const c=clone(d)||{};(c.tasks||[]).forEach(t=>{if(t)delete t._open;});delete c._rev;return c;}
+function revOf(d){return (d&&d._rev&&+d._rev.v)||0;}
+function parseTs(s){if(!s)return NaN;s=String(s).trim().replace(' ','T').replace(/\.(\d+)/,(m,f)=>'.'+(f+'000').slice(0,3));if(/[+-]\d\d$/.test(s))s+=':00';return Date.parse(s);}
+function sameTs(a,b){const x=parseTs(a),y=parseTs(b);return isFinite(x)&&x===y;}
+/* 3자 병합: 기준본(b) 대비 한쪽만 바뀌면 바뀐 쪽, 양쪽이 같은 값을 다르게 바꾸면 '아직 올리지 못한 내 수정(l)' 우선 */
+function merge3(b,l,r){
+  if(same(l,b))return clone(r);
+  if(same(r,b)||same(l,r))return clone(l);
+  if(isObj(l)&&isObj(r)){
+    const B=isObj(b)?b:{},out={};
+    new Set([...Object.keys(l),...Object.keys(r)]).forEach(k=>{if(k==='_rev')return;const v=merge3(B[k],l[k],r[k]);if(v!==undefined)out[k]=v;});
+    return out;
+  }
+  const idOK=a=>Array.isArray(a)&&a.every(x=>isObj(x)&&x.id!=null);
+  if(idOK(l)&&idOK(r)&&(b===undefined||idOK(b)))return mergeList(b||[],l,r);   // 업무·하위업무·도구: id 단위 병합
+  const prim=a=>Array.isArray(a)&&a.every(x=>x===null||typeof x!=='object');
+  if(prim(l)&&prim(r)&&(b===undefined||prim(b))){   // 담당자 목록 등: 양쪽의 추가·삭제를 모두 반영
+    const B=b||[], addL=l.filter(x=>!B.includes(x)), delL=B.filter(x=>!l.includes(x));
+    const out=r.filter(x=>!delL.includes(x));addL.forEach(x=>{if(!out.includes(x))out.push(x);});
+    return out;
+  }
+  return clone(l);
+}
+function mergeList(b,l,r){
+  const id=x=>String(x.id), mB=new Map(),mL=new Map(),mR=new Map();
+  b.forEach(x=>mB.set(id(x),x));l.forEach(x=>mL.set(id(x),x));r.forEach(x=>mR.set(id(x),x));
+  const rel=(arr,a,c)=>arr.map(id).filter(k=>a.has(k)&&c.has(k));
+  const lMoved=!same(rel(l,mB,mR),rel(b,mL,mR)), rMoved=!same(rel(r,mB,mL),rel(b,mL,mR));
+  const prim=(lMoved&&!rMoved)?l:r, sec=prim===l?r:l;   // 순서: 나만 순서를 바꿨으면 내 순서, 아니면 서버 순서
+  const resolve=k=>{
+    const inL=mL.has(k),inR=mR.has(k),inB=mB.has(k);
+    if(inL&&inR)return merge3(mB.get(k),mL.get(k),mR.get(k));
+    if(inL)return (inB&&same(mL.get(k),mB.get(k)))?undefined:clone(mL.get(k));   // 서버에서 삭제 & 내가 안 고침 → 삭제
+    return (inB&&same(mR.get(k),mB.get(k)))?undefined:clone(mR.get(k));          // 내가 삭제 & 서버가 안 고침 → 삭제
+  };
+  const out=[],seen=new Set();
+  prim.forEach(x=>{const k=id(x);if(seen.has(k))return;seen.add(k);const v=resolve(k);if(v!==undefined)out.push(v);});
+  sec.forEach((x,i)=>{const k=id(x);if(seen.has(k))return;seen.add(k);const v=resolve(k);if(v===undefined)return;
+    let pos=0;for(let j=i-1;j>=0;j--){const pi=out.findIndex(o=>id(o)===id(sec[j]));if(pi>=0){pos=pi+1;break;}}
+    out.splice(pos,0,v);});
+  return out;
+}
+function setBase(data,at){
+  syncBase=clone(data);syncBaseAt=at||null;
+  try{localStorage.setItem(LS_BASE,JSON.stringify({by:CLIENT_ID,at:syncBaseAt,data:syncBase}));}catch(e){}
+}
+/* 화면 갱신 — 입력 중이던 칸의 글자·커서·포커스를 보존 (실시간 수신 시 사용) */
+function renderKeep(){
+  const a=document.activeElement, main=$('#main');
+  let info=null;
+  if(a&&main&&main.contains(a)&&a.dataset&&a.dataset.field){
+    let st=null,en=null;try{st=a.selectionStart;en=a.selectionEnd;}catch(_){}
+    info={sel:['field','tid','sid','kind'].filter(k=>a.dataset[k]).map(k=>`[data-${k}="${CSS.escape(a.dataset[k])}"]`).join(''),value:a.value,st,en};
+  }
+  render();
+  if(info){const n=main.querySelector(info.sel);if(n){if(n.value!==info.value)n.value=info.value;n.focus();try{if(info.st!=null)n.setSelectionRange(info.st,info.en);}catch(_){}}}
+}
+/* 서버본을 받아 현재 화면 데이터와 병합·적용. 반환값: 서버에 다시 올려야 하는지 */
+function absorbRemote(data,at){
+  const raw=clone(data);
+  const remote=cleanSync(normalizeState(migrate(clone(data))));
+  const local=cleanSync(state);
+  const merged=syncBase?merge3(cleanSync(normalizeState(migrate(clone(syncBase)))),local,remote):remote;
+  const openMap={};(state.tasks||[]).forEach(t=>{if(t._open)openMap[t.id]=true;});
+  state=normalizeState(merged);
+  (state.tasks||[]).forEach(t=>{if(openMap[t.id])t._open=true;});
+  setBase(raw,at);
+  persistLocal();
+  renderKeep();
+  updateSyncBadge();
+  return !same(cleanSync(state),cleanSync(raw));
+}
 function cloudInit(){
   if(!SUPABASE_URL||!SUPABASE_KEY||!window.supabase){cloudOn=false;cloudRefresh();return;}
   try{
     sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
     cloudOn=true;
-    // 초기 로드 (로컬로 즉시 렌더된 뒤 클라우드 동기화)
-    sb.from(CLOUD_TABLE).select('data').eq('id',CLOUD_ROW).maybeSingle().then(({data,error})=>{
-      if(error){cloudErr=/relation|does not exist|not find the table|schema cache/i.test(error.message||'')?'table':'err';cloudReady=false;cloudRefresh();return;}
-      cloudErr='';
-      if(data&&data.data&&data.data.tasks)applyRemote(data.data);
-      else cloudPush();   // 빈 경우 현재 로컬 데이터로 시드
-      cloudReady=true;cloudRefresh();autoSnapshot();loadSnapshots();
-    });
+    // 이 브라우저에 남아 있던 기준본(같은 탭이 저장한 로컬 데이터와 짝이 맞을 때만) → 오프라인 수정 병합용
+    try{const B=JSON.parse(localStorage.getItem(LS_BASE)||'null'),P=JSON.parse(localStorage.getItem(LS_PAIR)||'null');
+      if(B&&P&&B.by===P.by&&B.data&&Array.isArray(B.data.tasks)){syncBase=B.data;syncBaseAt=B.at||null;}}catch(_){}
     // 실시간 구독 — 다른 사람이 바꾸면 자동 반영
-    sb.channel('techlab-sync').on('postgres_changes',{event:'*',schema:'public',table:CLOUD_TABLE},payload=>{
-      const row=payload.new;
-      if(row&&row.id===CLOUD_ROW&&row.data&&row.data.tasks)applyRemote(row.data);
-    }).subscribe();
+    sb.channel('techlab-sync').on('postgres_changes',{event:'*',schema:'public',table:CLOUD_TABLE},payload=>onRemoteRow(payload&&payload.new)).subscribe();
+    cloudInitialSync();
   }catch(e){cloudOn=false;updateSyncBadge();}
 }
-function applyRemote(val){
-  const needPush = !val._mig_zero || !val._mig_ijh || !val._mig_flat;
-  const openMap={};(state.tasks||[]).forEach(t=>{if(t._open)openMap[t.id]=true;});
-  applyingRemote=true;
-  state=migrate(val);
-  (state.tasks||[]).forEach(t=>{if(openMap[t.id])t._open=true;});
-  rollupAll();
-  localStorage.setItem(LS_KEY,JSON.stringify(state));
-  render();
-  applyingRemote=false;
-  updateSyncBadge();
-  if(needPush)cloudPush();   // 마이그레이션 결과를 클라우드에 반영
+function cloudInitialSync(){
+  clearTimeout(initRetryTimer);
+  // 초기 로드 (로컬로 즉시 렌더된 뒤 클라우드 동기화)
+  sb.from(CLOUD_TABLE).select('data,updated_at').eq('id',CLOUD_ROW).maybeSingle().then(({data,error})=>{
+    if(error){cloudErr=/relation|does not exist|not find the table|schema cache/i.test(error.message||'')?'table':'err';cloudReady=false;cloudRefresh();
+      if(cloudErr==='err')initRetryTimer=setTimeout(cloudInitialSync,15000);   // 연결 실패 시 자동 재시도
+      return;}
+    cloudErr='';
+    let need=true;
+    if(data&&data.data&&data.data.tasks)need=absorbRemote(data.data,data.updated_at);
+    else{syncBase=null;syncBaseAt=null;}   // 빈 경우 현재 로컬 데이터로 시드
+    cloudReady=true;
+    if(pendingRemote){const p=pendingRemote;pendingRemote=null;onRemoteRow(p);}
+    if(need||localSeq>pushedSeq)cloudPush();
+    cloudRefresh();autoSnapshot();loadSnapshots();
+  },()=>{cloudErr='err';cloudRefresh();initRetryTimer=setTimeout(cloudInitialSync,15000);});
 }
-function cloudPush(){
-  if(!cloudOn||!sb)return;
-  try{sb.from(CLOUD_TABLE).upsert({id:CLOUD_ROW,data:cloudPayload(),updated_at:new Date().toISOString()}).then(()=>{});}catch(e){}
+function onRemoteRow(row){
+  if(!row||row.id!==CLOUD_ROW||!row.data||!row.data.tasks)return;
+  if(!cloudReady){pendingRemote=row;return;}
+  const rv=row.data._rev||{};
+  if(rv.by===CLIENT_ID&&myPushAt.some(a=>sameTs(a,row.updated_at)))return;   // 내 저장의 메아리
+  if(syncBase){
+    const bv=revOf(syncBase), v=revOf(row.data);
+    if(v<bv)return;                                                   // 이미 반영한 것보다 오래된 버전(늦게 도착)
+    if(v===bv&&syncBaseAt&&sameTs(row.updated_at,syncBaseAt))return;  // 같은 버전 중복 수신
+  }
+  const need=absorbRemote(row.data,row.updated_at);
+  if(need||localSeq>pushedSeq){clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(cloudPush,400);}
 }
+async function cloudPush(){
+  if(!cloudOn||!sb||!cloudReady)return;
+  clearTimeout(cloudSaveTimer);
+  if(pushing){pushAgain=true;return;}
+  pushing=true;
+  let conflicts=0, loops=0;
+  try{
+    while(loops++<12){
+      pushAgain=false;
+      const seq=localSeq, payload=cloudPayload(), at=new Date().toISOString();
+      payload._rev={v:revOf(syncBase)+1,by:CLIENT_ID,at};
+      myPushAt.push(at);if(myPushAt.length>20)myPushAt.shift();
+      const cond=(syncBaseAt&&conflicts<5)?syncBaseAt:null;   // 5회 연속 충돌 시에만 병합본으로 덮어쓰기(안전장치)
+      const res=cond
+        ? await sb.from(CLOUD_TABLE).update({data:payload,updated_at:at}).eq('id',CLOUD_ROW).eq('updated_at',cond).select('updated_at')
+        : await sb.from(CLOUD_TABLE).upsert({id:CLOUD_ROW,data:payload,updated_at:at}).select('updated_at');
+      if(res.error)throw res.error;
+      if(cond&&!(res.data||[]).length){   // 그 사이 다른 PC가 저장 → 최신본 받아 병합 후 다시 저장
+        conflicts++;
+        const f=await sb.from(CLOUD_TABLE).select('data,updated_at').eq('id',CLOUD_ROW).maybeSingle();
+        if(f.error)throw f.error;
+        if(f.data&&f.data.data&&f.data.data.tasks)absorbRemote(f.data.data,f.data.updated_at);
+        else{syncBase=null;syncBaseAt=null;}
+        continue;
+      }
+      if(revOf(syncBase)<payload._rev.v)setBase(payload,((res.data||[])[0]||{}).updated_at||at);
+      pushedSeq=Math.max(pushedSeq,seq);
+      syncErr='';pushFailN=0;
+      if(!(pushAgain||localSeq>pushedSeq))break;
+    }
+  }catch(e){
+    syncErr='push';pushFailN++;   // 저장 실패 — 이 브라우저에는 보관돼 있고, 잠시 후 자동 재시도
+    clearTimeout(pushRetryTimer);pushRetryTimer=setTimeout(cloudPush,Math.min(60000,3000*Math.pow(2,pushFailN-1)));
+  }finally{pushing=false;updateSyncBadge();}
+  if(!syncErr&&(pushAgain||localSeq>pushedSeq)){clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(cloudPush,400);}
+}
+window.addEventListener('online',()=>{if(!cloudOn||!sb)return;if(!cloudReady)cloudInitialSync();else if(syncErr||localSeq>pushedSeq)cloudPush();});
 /* ---- 주간 그로스보드 자동 스냅샷 ---- */
 function weekKey(d){
   const dt=new Date(d||Date.now());
@@ -1743,14 +1985,16 @@ function loadSnapshots(cb){
 function snapGrowthBoard(id){
   const row=snapList.find(r=>r.id===id);
   if(!row||!row.data||!row.data.snapshot){toast('기록을 찾을 수 없습니다');return;}
-  const saved=state, savedSel=selAssignee;
-  state=row.data.snapshot; rollupAll();
-  exportGrowthBoard(row.data.week,()=>{state=saved;selAssignee=savedSel;});
+  // 기록 사본만 재계산해서 그림 — 현재 데이터(state)는 건드리지 않음(이미지 엔진 로드 실패·실시간 수신 중에도 안전)
+  const snap=JSON.parse(JSON.stringify(row.data.snapshot));
+  if(!snap._mig_zero)snap._mig_zero=true;
+  exportGrowthBoard(row.data.week,null,normalizeState(migrate(snap)));
 }
 function cloudState(){
   if(!SUPABASE_KEY)return 'off';
   if(cloudErr==='table')return 'table';
   if(cloudErr==='err')return 'err';
+  if(cloudOn&&cloudReady&&syncErr)return 'pending';
   if(cloudOn&&cloudReady)return 'on';
   if(cloudOn)return 'wait';
   return 'err';
@@ -1761,12 +2005,13 @@ function cloudStatusHTML(){
     table:'<span class="cloud-tag err">⚠ techlab_dashboard 테이블이 없습니다 · SQL 1회 실행 필요</span>',
     err:'<span class="cloud-tag err">⚠ 클라우드 연결 실패 · 로컬 저장으로 동작</span>',
     on:'<span class="cloud-tag on">☁ Supabase 연결됨 · 실시간 동기화 중</span>',
+    pending:'<span class="cloud-tag wait">☁ 저장 대기 · 연결되면 자동 업로드</span>',
     wait:'<span class="cloud-tag wait">☁ 클라우드 연결 중…</span>'
   }[cloudState()];
 }
 function updateSyncBadge(){
   const el=document.getElementById('sync-badge');if(!el)return;
-  const m={off:['s-off','로컬 저장'],table:['s-err','테이블 없음 · SQL 실행'],err:['s-err','연결 실패 · 로컬 저장'],on:['s-on','실시간 동기화 중'],wait:['s-wait','클라우드 연결 중…']};
+  const m={off:['s-off','로컬 저장'],table:['s-err','테이블 없음 · SQL 실행'],err:['s-err','연결 실패 · 로컬 저장'],on:['s-on','실시간 동기화 중'],pending:['s-wait','저장 대기 · 재시도 중'],wait:['s-wait','클라우드 연결 중…']};
   const [c,t]=m[cloudState()]||m.err;
   el.className='nav-sync '+c;
   el.innerHTML='<span class="d"></span>'+t;

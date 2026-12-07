@@ -546,8 +546,10 @@ svg.i{display:block;flex-shrink:0}
 const LS_KEY = 'techlab-board-v2';
 
 /* ============================================================
-   ☁ 클라우드 데이터 저장소 (Supabase — 파트너 허브와 동일 방식)
-   ── 올리뉴 파트너 허브와 같은 프로젝트(allrenew)를 재사용합니다.
+   ☁ 클라우드 데이터 저장소 (Supabase)
+   ── 2026-12-07: 그로스보드 전용 계정·프로젝트로 분리(axdcohuryjomatejdpve).
+   ──   예전 프로젝트(fefenoxnlbpgyzsgjngr)는 라벨보드·허브 파일과 용량 한도를 함께 써서 함께 멈췄음.
+   ──   이 프로젝트에는 파일(Storage)을 올리지 말 것 — 표 데이터만 사용.
    ── 활성화 절차:
    ── 1) Supabase SQL Editor에서 아래 테이블 생성 SQL 1회 실행
    ── 2) SUPABASE_KEY에 파트너 허브와 동일한 anon(publishable) 키 붙여넣기
@@ -560,8 +562,8 @@ const LS_KEY = 'techlab-board-v2';
    ── create policy "allow all" on techlab_dashboard for all using (true) with check (true);
    ── alter publication supabase_realtime add table techlab_dashboard;
 ============================================================ */
-const SUPABASE_URL = 'https://fefenoxnlbpgyzsgjngr.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_0NYtW10XeY1QUYL_uNrIlA_pRQz1PVK';   // 기술연구소 대시보드 전용 프로젝트 anon 키
+const SUPABASE_URL = 'https://axdcohuryjomatejdpve.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_iZnkTHXcBHfDeOhivvUk2Q_aOddRZLc';   // 그로스보드 전용 프로젝트 공개(publishable) 키
 const CLOUD_TABLE = 'techlab_dashboard';
 const CLOUD_ROW = 'main';
 
@@ -1891,8 +1893,10 @@ function cloudInitialSync(){
   clearTimeout(initRetryTimer);
   // 초기 로드 (로컬로 즉시 렌더된 뒤 클라우드 동기화)
   sb.from(CLOUD_TABLE).select('data,updated_at').eq('id',CLOUD_ROW).maybeSingle().then(({data,error})=>{
-    if(error){cloudErr=/relation|does not exist|not find the table|schema cache/i.test(error.message||'')?'table':'err';cloudReady=false;cloudRefresh();
-      if(cloudErr==='err')initRetryTimer=setTimeout(cloudInitialSync,15000);   // 연결 실패 시 자동 재시도
+    if(error){const msg=String(error.message||'')+' '+String(error.code||'');
+      cloudErr=/relation|does not exist|not find the table|schema cache/i.test(msg)?'table':(/restricted|exceed|quota|402/i.test(msg)?'quota':'err');   // quota: Supabase 사용량 한도 초과(HTTP 402)
+      cloudReady=false;cloudRefresh();
+      if(cloudErr!=='table')initRetryTimer=setTimeout(cloudInitialSync,cloudErr==='quota'?60000:15000);   // 자동 재시도(한도 초과는 1분 간격)
       return;}
     cloudErr='';
     let need=true;
@@ -1994,6 +1998,7 @@ function cloudState(){
   if(!SUPABASE_KEY)return 'off';
   if(cloudErr==='table')return 'table';
   if(cloudErr==='err')return 'err';
+  if(cloudErr==='quota')return 'quota';
   if(cloudOn&&cloudReady&&syncErr)return 'pending';
   if(cloudOn&&cloudReady)return 'on';
   if(cloudOn)return 'wait';
@@ -2002,6 +2007,7 @@ function cloudState(){
 function cloudStatusHTML(){
   return {
     off:'<span class="cloud-tag off">💾 로컬 저장 중 · 클라우드 미설정</span>',
+    quota:'<span class="cloud-tag err">⚠ 서버(Supabase) 사용량 한도 초과 · 이 PC에만 저장 중(다른 PC와 공유 안 됨)</span>',
     table:'<span class="cloud-tag err">⚠ techlab_dashboard 테이블이 없습니다 · SQL 1회 실행 필요</span>',
     err:'<span class="cloud-tag err">⚠ 클라우드 연결 실패 · 로컬 저장으로 동작</span>',
     on:'<span class="cloud-tag on">☁ Supabase 연결됨 · 실시간 동기화 중</span>',
@@ -2011,7 +2017,7 @@ function cloudStatusHTML(){
 }
 function updateSyncBadge(){
   const el=document.getElementById('sync-badge');if(!el)return;
-  const m={off:['s-off','로컬 저장'],table:['s-err','테이블 없음 · SQL 실행'],err:['s-err','연결 실패 · 로컬 저장'],on:['s-on','실시간 동기화 중'],pending:['s-wait','저장 대기 · 재시도 중'],wait:['s-wait','클라우드 연결 중…']};
+  const m={off:['s-off','로컬 저장'],quota:['s-err','서버 용량 초과 · 이 PC에만 저장'],table:['s-err','테이블 없음 · SQL 실행'],err:['s-err','연결 실패 · 로컬 저장'],on:['s-on','실시간 동기화 중'],pending:['s-wait','저장 대기 · 재시도 중'],wait:['s-wait','클라우드 연결 중…']};
   const [c,t]=m[cloudState()]||m.err;
   el.className='nav-sync '+c;
   el.innerHTML='<span class="d"></span>'+t;

@@ -778,8 +778,8 @@ function migrate(s){
   if(!s._mig_kpi2){   // KPI 개편(2026-12-09) — "실적/목표단위" 한 칸 → 목표·실적·단위·산정 기준 분리. 값은 그대로 옮기고 이력 보존
     (s.kpis||[]).forEach(k=>{
       const p=parseKpiText(k.frac)||{actual:null,target:null,unit:''};
-      k.target=p.target; k.unit=p.unit||'';
-      k.actual=p.actual; k.method=(p.actual!==null&&p.actual!==undefined)?'manual':'';   // 실적이 적혀 있던 경우만 '수동 입력', 나머지는 '미정'(임의 실적 입력 없음)
+      k.goal=p.target; k.goalUnit=p.unit||'';
+      k.act=p.actual; k.method=(p.actual!==null&&p.actual!==undefined)?'manual':'';   // 실적이 적혀 있던 경우만 '수동 입력', 나머지는 '미정'(임의 실적 입력 없음)
       k.basis=k.basis||'';
       k.history=Array.isArray(k.history)?k.history:[];
       if(!k.history.length){
@@ -788,6 +788,18 @@ function migrate(s){
       }
     });
     s._mig_kpi2=true;
+  }
+  /* 2026-12-09 보완: 새 값은 goal·goalUnit·act 에 저장(예전 화면이 target·unit·actual·pct 를 덮어써도 영향 없음 → 두 화면이 번갈아 저장하는 현상 방지) */
+  if(!s._mig_kpi3){
+    (s.kpis||[]).forEach(k=>{
+      if(k.goal===undefined){
+        const p=parseKpiText(k.frac)||{actual:null,target:null,unit:''};
+        k.goal=(p.target!==null&&p.target!==undefined)?p.target:numOrNull(k.target);
+        k.goalUnit=p.unit||k.unit||'';
+        k.act=k.method==='manual'?((p.actual!==null&&p.actual!==undefined)?p.actual:numOrNull(k.actual)):null;
+      }
+    });
+    s._mig_kpi3=true;
   }
   if(!Array.isArray(s.links))s.links=JSON.parse(JSON.stringify(DEFAULT_LINKS));   // 통합 도구 보드 목록
   return s;
@@ -815,12 +827,19 @@ function normalizeState(s){
     t.status=taskStatus(t);   // 표시 상태 사본(계산값). 수동 지정은 statusManual 에만 저장
   });
   s.kpis.forEach(k=>{
-    if((k.target===null||k.target===undefined)&&k.frac){const p=parseKpiText(k.frac);if(p&&p.target!==null){k.target=p.target;if(!k.unit)k.unit=p.unit;}}   // 예전 화면이 지운 목표값 복구
-    k.target=numOrNull(k.target); k.actual=numOrNull(k.actual); k.unit=String(k.unit||''); k.method=k.method||''; k.basis=String(k.basis||'');
+    if(k.goal===undefined){const p=parseKpiText(k.frac)||{};k.goal=(p.target!==undefined)?p.target:null;k.goalUnit=p.unit||'';k.act=null;}
+    k.goal=numOrNull(k.goal); k.act=numOrNull(k.act); k.goalUnit=String(k.goalUnit||''); k.method=k.method||''; k.basis=String(k.basis||'');
     if(!Array.isArray(k.history))k.history=[];
+    if(typeof k.frac==='string'&&k.frac!==kpiFracText(k)){   // 예전 화면의 KPI 수정창에서 문구를 고친 경우 → 새 칸에 반영
+      const p=parseKpiText(k.frac);
+      if(p&&p.target!==null){k.goal=p.target;k.goalUnit=p.unit||'';if(p.actual!==null){k.method='manual';k.act=p.actual;}else if(k.method==='manual')k.act=null;}
+    }
+    if(k.method!=='manual')k.act=null;
     const c=kpiCalc(k,s);
-    k.actualCalc=c.actual; k.pct=c.rate;   // 계산값 사본(표시·백업용): 산정에 쓰인 실적, 목표 대비 달성률
+    k.actualCalc=c.actual; k.rate=c.rate;   // 계산값 사본(표시·백업용): 산정에 쓰인 실적, 목표 대비 달성률
     k.frac=kpiFracText(k);
+    /* 예전 화면 호환 사본 — 예전 화면과 똑같은 방식(문구 해석)으로만 계산해 두 화면의 저장 데이터가 항상 같게 유지 */
+    const r=legacyParseKpi(k.frac);k.actual=r?r.actual:null;k.target=r?r.target:null;k.unit=r?r.unit:'';k.pct=r?r.pct:null;
   });
   return s;
 }
@@ -946,14 +965,23 @@ function parseKpiText(frac){
   if(m)return {actual:null,target:numOrNull(m[1]),unit:(m[2]||'').trim()};
   return null;
 }
+/* 예전 화면(12/07 배포본)의 parseKpi 와 완전히 같은 해석 — 호환 사본(target·unit·actual·pct) 계산 전용 */
+function legacyParseKpi(frac){
+  const m=/^\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([^\d\s\/]*)\s*\/\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)\s*$/.exec(String(frac||''));
+  if(!m)return null;
+  const a=parseFloat(m[1].replace(/,/g,'')), tg=parseFloat(m[3].replace(/,/g,'')), ua=m[2].trim(), u=m[4].trim();
+  if(!isFinite(a)||!isFinite(tg))return null;
+  if(ua&&u&&!u.startsWith(ua))return null;
+  return {actual:a,target:tg,unit:u||ua,pct:tg>0?roundPct(a/tg*100):null};
+}
 function plainNum(n){return String(Math.round(n*100)/100);}
-function kpiFracText(k){if(k.target===null||k.target===undefined)return '';return (k.method==='manual'&&k.actual!==null&&k.actual!==undefined?plainNum(k.actual)+'/':'')+plainNum(k.target)+(k.unit||'');}   // 예전 형식 사본(참고·호환용)
+function kpiFracText(k){if(k.goal===null||k.goal===undefined)return '';return (k.method==='manual'&&k.act!==null&&k.act!==undefined?plainNum(k.act)+'/':'')+plainNum(k.goal)+(k.goalUnit||'');}   // 예전 형식 문구(예전 화면 표시·호환용)
 /* KPI 실적·달성률 계산 (src: 다른 시점 데이터) */
 function kpiCalc(k,src){
-  const S=src||state, m=k.method||'', unit=k.unit||'', target=numOrNull(k.target);
+  const S=src||state, m=k.method||'', unit=k.goalUnit||'', target=numOrNull(k.goal);
   const s=summarize(((S.tasks)||[]).filter(t=>t.category===k.label));
   let actual=null, auto=false, msg='';
-  if(m==='manual'){actual=numOrNull(k.actual);if(actual===null)msg='실적 미입력';}
+  if(m==='manual'){actual=numOrNull(k.act);if(actual===null)msg='실적 미입력';}
   else if(m==='auto_avg'||m==='auto_rate'){auto=true;if(unit&&unit!=='%')msg='단위가 %일 때만 자동 집계';else actual=s.n?(m==='auto_avg'?s.avg:s.rate):null;}
   else if(m==='auto_done'){auto=true;actual=s.done;}
   else msg='산정 기준 미정';
@@ -968,7 +996,7 @@ function kpiLineHTML(k,src,prefix){
   const act=c.actual!==null?`${fmtNum(c.actual)}${u}${c.auto?'<small>(자동)</small>':'<small>(수동)</small>'}`:`<em>${esc(c.msg||'–')}</em>`;
   return `<span class="kpi-line">${prefix||'KPI'} 목표 <b>${tgt}</b> · 실적 <b>${act}</b> · 달성률 <b class="kpi-rate">${c.rate!==null?c.rate+'%':'–'}</b></span>`;
 }
-function kpiSnapshotOf(k){return {target:numOrNull(k.target),actual:numOrNull(k.actual),unit:k.unit||'',method:k.method||'',basis:k.basis||''};}
+function kpiSnapshotOf(k){return {target:numOrNull(k.goal),actual:k.method==='manual'?numOrNull(k.act):null,unit:k.goalUnit||'',method:k.method||'',basis:k.basis||''};}   // 이력 기록용(키 이름은 이력 형식 유지)
 function kpiHistPush(k,before,note,force){   // 값이 바뀐 경우(또는 force)에만 이력 추가
   const after=kpiSnapshotOf(k);
   if(before&&JSON.stringify(before)===JSON.stringify(after)&&!force)return;
@@ -1229,7 +1257,7 @@ function calcInfoHTML(who,src){
 function addCategory(){
   const v=(prompt('새 전략목표 카드 이름')||'').trim();if(!v)return;
   if(CATS().includes(v)||v===MISC){toast('이미 있는 이름입니다');return;}
-  const k={label:v,target:null,actual:null,unit:'%',method:'',basis:'',history:[]};kpiHistPush(k,null,'카드 추가',true);
+  const k={label:v,goal:null,act:null,goalUnit:'%',method:'',basis:'',history:[]};kpiHistPush(k,null,'카드 추가',true);
   state.kpis.push(k);save();render();if(view==='leading')bindLeading();toast(v+' 카드 추가됨');
 }
 /* KPI 입력 칸(목표값·단위·산정 기준·실적값·산정 기준 설명) + 변경 이력 */
@@ -1243,10 +1271,10 @@ function kpiEditorHTML(k,i){
   return `<div class="kpi-ed" data-i="${i}">
     <div class="kpi-ed-h"><b>${esc(k.label)}</b><span id="kpi-prev-${i}"></span></div>
     <div class="kpi-ed-row">
-      <label>목표값<input id="kt-${i}" type="number" step="any" value="${k.target!==null&&k.target!==undefined?k.target:''}" oninput="kpiPreview(${i})"></label>
-      <label>단위<input id="ku-${i}" value="${esc(k.unit||'')}" placeholder="%, 건, 억원" oninput="kpiPreview(${i})"></label>
+      <label>목표값<input id="kt-${i}" type="number" step="any" value="${k.goal!==null&&k.goal!==undefined?k.goal:''}" oninput="kpiPreview(${i})"></label>
+      <label>단위<input id="ku-${i}" value="${esc(k.goalUnit||'')}" placeholder="%, 건, 억원" oninput="kpiPreview(${i})"></label>
       <label>실적 산정 기준<select id="km-${i}" onchange="kpiPreview(${i})">${KPI_METHODS.map(([v,l])=>`<option value="${v}" ${m===v?'selected':''}>${l}</option>`).join('')}</select></label>
-      <label>실적값(수동)<input id="ka-${i}" type="number" step="any" value="${m==='manual'&&k.actual!==null&&k.actual!==undefined?k.actual:''}" oninput="kpiPreview(${i})"></label>
+      <label>실적값(수동)<input id="ka-${i}" type="number" step="any" value="${m==='manual'&&k.act!==null&&k.act!==undefined?k.act:''}" oninput="kpiPreview(${i})"></label>
     </div>
     <label class="kb">산정 기준 설명<input id="kb-${i}" value="${esc(k.basis||'')}" placeholder="예) 연말 기준 품질 클레임 감소율, 조달 등록 완료 품목 수"></label>
     <div class="kpi-scope" id="kpi-scope-${i}"></div>
@@ -1254,8 +1282,8 @@ function kpiEditorHTML(k,i){
   </div>`;
 }
 function kpiReadEditor(i){
-  return {target:numOrNull($('#kt-'+i).value),unit:($('#ku-'+i).value||'').trim(),method:$('#km-'+i).value,
-    actual:$('#km-'+i).value==='manual'?numOrNull($('#ka-'+i).value):null,basis:($('#kb-'+i).value||'').trim()};
+  return {goal:numOrNull($('#kt-'+i).value),goalUnit:($('#ku-'+i).value||'').trim(),method:$('#km-'+i).value,
+    act:$('#km-'+i).value==='manual'?numOrNull($('#ka-'+i).value):null,basis:($('#kb-'+i).value||'').trim()};
 }
 function kpiPreview(i){
   const el=$('#kpi-prev-'+i);if(!el)return;
@@ -1279,6 +1307,7 @@ function kpiScopeText(k,src){
 function kpiApplyEditor(k,i,note,force){
   const before=kpiSnapshotOf(k), v=kpiReadEditor(i);
   Object.assign(k,v);
+  k.frac=kpiFracText(k);   // 문구도 함께 갱신(문구가 다르면 '예전 화면에서 수정'으로 보고 문구 기준으로 되돌리므로)
   kpiHistPush(k,before,note||'KPI 설정 변경',force);
 }
 function editCategory(c){

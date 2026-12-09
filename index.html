@@ -204,6 +204,36 @@ input,select,textarea{font-family:inherit}
 .b-op{background:var(--green-soft);color:var(--green)}
 .b-rdy{background:var(--amber-soft);color:var(--amber)}
 .b-none{background:var(--gray-soft);color:var(--gray)}
+.b-prog{background:#e4ecfd;color:#2f5fd0}
+.b-hold{background:#e7e3da;color:#6e685c}
+/* 2026-12-09: 진척률·KPI 구분 표시, 계산 기준 안내, 상태별 건수 */
+.goal-kpi{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.5}
+.kpi-line b{color:var(--ink);font-weight:800}.kpi-line small{font-size:10.5px;color:var(--faint);margin-left:2px}.kpi-line em{font-style:normal;color:var(--faint)}
+.kpi-line .kpi-rate{color:#7c3aed}
+.kpi-na{color:var(--faint)}
+.pct-cap{font-size:11px;font-weight:700;color:var(--faint);margin-right:4px}
+.calc-btn{border:1px solid var(--line);background:#fff;border-radius:20px;font-size:11.5px;font-weight:700;color:var(--muted);padding:3px 10px;cursor:pointer;margin-left:8px}
+.calc-panel{background:#fff;border:1px solid var(--pri-line);border-radius:12px;padding:12px 16px;margin:0 2px 14px;font-size:12.5px;color:var(--muted);line-height:1.7}
+.calc-panel b{color:var(--ink)}.calc-panel ul{margin:4px 0 0;padding-left:18px}
+.ds2-row.st{flex-wrap:wrap;gap:6px}.ds2-row.st .ds2{padding:7px 6px;font-size:12px;gap:5px;min-width:62px}.ds2-row.st .ds2 b{font-size:16px}
+.ds2.s-none{background:var(--gray-soft)}.ds2.s-none b{color:var(--gray)}
+.ds2.s-rdy{background:var(--amber-soft)}.ds2.s-rdy b{color:var(--amber)}
+.ds2.s-prog{background:#e4ecfd}.ds2.s-prog b{color:#2f5fd0}
+.ds2-all{font-size:12px;color:var(--muted);margin-top:8px}
+.ds2-all b{color:var(--ink)}
+.tag-x{font-size:10.5px;font-weight:700;color:#8c8577;background:#efece5;padding:1px 7px;border-radius:20px;white-space:nowrap}
+.kpi-ed{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#faf9f5}
+.kpi-ed-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
+.kpi-scope{font-size:11.5px;color:var(--muted);margin:6px 0 2px;line-height:1.5}
+.kpi-ed-h b{font-size:14px;color:var(--ink)}.kpi-ed-h span{font-size:12px;color:#7c3aed;font-weight:700}
+.kpi-ed-row{display:grid;grid-template-columns:1fr .8fr 1.6fr 1fr;gap:8px}
+.kpi-ed-row label,.kpi-ed .kb{display:block;font-size:11px;font-weight:600;color:var(--muted)}
+.kpi-ed input,.kpi-ed select{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 9px;font-size:13.5px;margin-top:3px;background:#fff}
+.kpi-ed input:disabled{background:#f1efe9;color:var(--faint)}
+.kpi-ed .kb{margin-top:8px}
+.kpi-ed details{margin-top:8px;font-size:11.5px;color:var(--muted)}.kpi-ed details li{margin:2px 0}
+.snap-type{font-size:11px;font-weight:700;padding:1px 8px;border-radius:20px;background:#e4ecfd;color:#2f5fd0}
+.snap-type.m{background:#fdeadb;color:#c2410c}.snap-type.old{background:var(--gray-soft);color:var(--gray)}
 .prog{display:flex;align-items:center;gap:9px;width:150px;flex-shrink:0}
 .prog .bar{flex:1;height:7px;border-radius:5px;background:#e8edf5;overflow:hidden}
 .prog .fill{height:100%;background:linear-gradient(90deg,#3d6ee5,#63a4f5);border-radius:5px}
@@ -425,6 +455,9 @@ svg.i{display:block;flex-shrink:0}
 .gb-h2{font-size:15px;font-weight:700;color:var(--muted);margin-top:8px}
 .gb-h2 b{color:var(--pri);font-size:20px;margin-left:4px}
 .gb-empty{color:#94a3b8;font-size:14px}
+.gb-basis{font-size:12.5px;font-weight:600;color:#94a3b8;margin-left:8px}
+.gb-cnt{font-size:11px;color:#94a3b8;margin:-6px 2px 6px;line-height:1.5}
+.gb-kpi{font-size:11.5px;color:var(--muted);margin:-2px 2px 10px;line-height:1.5}
 .gb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
 .gb-sec{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 15px}
 .gb-sec-head{display:flex;justify-content:space-between;align-items:baseline;padding:2px 2px 10px;margin-bottom:11px;border-bottom:2px solid var(--pri-line)}
@@ -575,6 +608,13 @@ const STATUSES = ["미시작","준비중","진행중","운영중","완료"];
    보류·제외 로 '명시 지정'된 업무만 진행률·건수 집계에서 빠진다(상태값 누락은 자동=집계 포함). */
 const MANUAL_STATUSES = ["운영중","보류","제외"];
 const EXCLUDED_STATUSES = ["보류","제외"];
+/* 집계 제외 세부 구분(2026-12-09): 취소·차년도 이월은 statusManual='제외' + exclKind 로 저장(예전 화면도 '제외'로 인식해 계속 집계에서 뺌), 사유는 exclReason */
+const EXCL_KINDS = {'취소':'취소','이월':'차년도 이월'};
+const STATUS_ORDER = ['미시작','준비중','진행중','운영중','완료'];
+/* KPI 실적 산정 기준 (2026-12-09) */
+const KPI_METHODS = [['','산정 기준 미정'],['manual','수동 입력'],['auto_avg','자동 · 과제 평균 진척률(%)'],['auto_rate','자동 · 과제 완료율(%)'],['auto_done','자동 · 완료 과제 수(건)']];
+/* 예전 경영 목표 값(11/20 서버 기록) — KPI 변경 이력의 첫 항목으로 보존 */
+const KPI_HISTORY_SEED = {'공법(품질) 안정화':'40/85%','신규 제품 개발':'5/50개','기술 인증 및 판로 확장':'20/80%','연구소업무 자동화':'10/80%','올리뉴 런칭 기반 구축':'0/100%','OBM운영지원':'0/3억원'};
 const MISC = "기타업무";
 /* 통합 도구 보드 기본 목록 — 처음 한 번만 데이터에 들어가고, 이후에는 화면에서 추가·수정·삭제 (팀 전체 공유) */
 const DEFAULT_LINKS=[
@@ -735,6 +775,20 @@ function migrate(s){
     });
     s._mig_status=true;
   }
+  if(!s._mig_kpi2){   // KPI 개편(2026-12-09) — "실적/목표단위" 한 칸 → 목표·실적·단위·산정 기준 분리. 값은 그대로 옮기고 이력 보존
+    (s.kpis||[]).forEach(k=>{
+      const p=parseKpiText(k.frac)||{actual:null,target:null,unit:''};
+      k.target=p.target; k.unit=p.unit||'';
+      k.actual=p.actual; k.method=(p.actual!==null&&p.actual!==undefined)?'manual':'';   // 실적이 적혀 있던 경우만 '수동 입력', 나머지는 '미정'(임의 실적 입력 없음)
+      k.basis=k.basis||'';
+      k.history=Array.isArray(k.history)?k.history:[];
+      if(!k.history.length){
+        if(KPI_HISTORY_SEED[k.label])k.history.push({at:'2026-11-20',note:'예전 경영 목표(11/20 서버 기록)',legacy:KPI_HISTORY_SEED[k.label]});
+        k.history.push({at:'2026-12-09',note:'KPI 개편 시점 설정값(그대로 이전)',legacy:k.frac||''});
+      }
+    });
+    s._mig_kpi2=true;
+  }
   if(!Array.isArray(s.links))s.links=JSON.parse(JSON.stringify(DEFAULT_LINKS));   // 통합 도구 보드 목록
   return s;
 }
@@ -756,9 +810,18 @@ function normalizeState(s){
     t.subtasks.forEach(st=>{if(!Array.isArray(st.owners))st.owners=[];st.progress=clampPct(st.progress);});
     t.progress=calcTaskProgress(t);
     if(t.statusManual!==undefined&&!MANUAL_STATUSES.includes(t.statusManual))delete t.statusManual;
+    if(t.statusManual!=='제외'||!EXCL_KINDS[t.exclKind])delete t.exclKind;
+    if(!EXCLUDED_STATUSES.includes(t.statusManual))delete t.exclReason;else if(t.exclReason!==undefined)t.exclReason=String(t.exclReason||'');
     t.status=taskStatus(t);   // 표시 상태 사본(계산값). 수동 지정은 statusManual 에만 저장
   });
-  s.kpis.forEach(k=>{const r=parseKpi(k.frac);k.actual=r?r.actual:null;k.target=r?r.target:null;k.unit=r?r.unit:'';k.pct=r?r.pct:null;});
+  s.kpis.forEach(k=>{
+    if((k.target===null||k.target===undefined)&&k.frac){const p=parseKpiText(k.frac);if(p&&p.target!==null){k.target=p.target;if(!k.unit)k.unit=p.unit;}}   // 예전 화면이 지운 목표값 복구
+    k.target=numOrNull(k.target); k.actual=numOrNull(k.actual); k.unit=String(k.unit||''); k.method=k.method||''; k.basis=String(k.basis||'');
+    if(!Array.isArray(k.history))k.history=[];
+    const c=kpiCalc(k,s);
+    k.actualCalc=c.actual; k.pct=c.rate;   // 계산값 사본(표시·백업용): 산정에 쓰인 실적, 목표 대비 달성률
+    k.frac=kpiFracText(k);
+  });
   return s;
 }
 function save(){
@@ -803,19 +866,27 @@ const $=(s,r=document)=>r.querySelector(s);
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstElementChild};
 const esc=(s)=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const todayStr=()=>{const d=new Date();return d.toISOString().slice(0,10)};
-function badgeClass(s){return{'완료':'b-done','운영중':'b-op','진행중':'b-op','준비중':'b-rdy','미시작':'b-none'}[s]||'b-none'}
-function dotColor(s){return{'완료':'#0f766e','운영중':'#15803d','진행중':'#15803d','준비중':'#c2410c','미시작':'#d3cec2'}[s]||'#d3cec2'}
+function badgeClass(s){return{'완료':'b-done','운영중':'b-op','진행중':'b-prog','준비중':'b-rdy','미시작':'b-none','보류':'b-hold','제외':'b-hold','취소':'b-hold','차년도 이월':'b-hold'}[s]||'b-none'}
+function dotColor(s){return{'완료':'#0f766e','운영중':'#15803d','진행중':'#2f5fd0','준비중':'#c2410c','미시작':'#d3cec2','보류':'#8c8577','제외':'#8c8577','취소':'#8c8577','차년도 이월':'#8c8577'}[s]||'#d3cec2'}
 function statusFromProgress(p){p=p||0;if(p>=100)return '완료';if(p>=81)return '운영중';if(p>=41)return '진행중';if(p>=1)return '준비중';return '미시작';}
 function manualStatus(t){return (t&&MANUAL_STATUSES.includes(t.statusManual))?t.statusManual:'';}
 function taskStatus(t){return manualStatus(t)||statusFromProgress(t.progress||0);}
+/* 화면 표시용 상태(취소·차년도 이월 구분 포함) — 집계는 taskStatus/isExcluded 기준 */
+function statusText(t){const m=manualStatus(t);return (m==='제외'&&EXCL_KINDS[t.exclKind])?EXCL_KINDS[t.exclKind]:taskStatus(t);}
+function exclText(t){return isExcluded(t)?`${statusText(t)} · 집계 제외${t.exclReason?' — '+t.exclReason:' (사유 미기록)'}`:'';}
 function allAssignees(){return (state.members||[]).slice()}
 /* ============================================================
-   진행률·집계 공통 계산 — 메인 대시보드·선행지표·그로스보드(PNG)·백업이 모두 이 함수만 사용
-   ① 상위업무 진행률 = 하위업무가 있으면 하위업무 진행률 평균(반올림), 없으면 직접 입력값
-   ② 집계 대상 = '보류'·'제외'로 명시 지정된 업무를 뺀 전부 (하위업무 없는 미착수 0% 포함)
-      ※ 선행지표 화면의 '미시작 숨김'은 목록 표시만 바꾸고 계산에는 영향 없음
-   ③ 개인 필터 = 후행지표 담당자 또는 하위업무 담당자인 업무(업무 단위 진행률 사용)
-   ④ 평균 = 집계 대상 업무 진행률의 단순 평균(반올림) — 전략목표·개인·팀 평균 모두 동일
+   진행률·실적 공통 계산 (2026-12-09 개편) — 메인·선행지표·그로스보드(PNG)·백업이 모두 이 함수만 사용
+   [과제 진척률]   과제 = 하위업무 진행률 평균(하위업무가 없으면 직접 입력값) · 최대 100%
+   [핵심 과제 진척률(팀)] 기타업무·보류·제외를 뺀 과제의 과제 진척률 단순 평균 — 과제당 1회 집계(공동 담당도 중복 없음)
+   [개인 진척률]   과제별 = 본인이 담당자로 지정된 하위업무 진행률 평균
+                   하위업무 미등록 과제 = 과제 담당자 각자 0%로 포함(하위업무를 등록해야 본인 몫이 반영 · 직접 입력 진행률은 개인에게 부여 안 함)
+                   하위업무는 있으나 본인 담당 하위업무가 없는 과제 = 개인 집계 제외(건수 표시)
+                   개인 평균 = 위 집계 대상 과제(기타업무·보류·취소·이월·제외 제외)의 개인 진척률 평균
+   [건수]          전체 = 집계 대상 과제 수, 추진 = 준비중+진행중+운영중, 완료, 미시작 (미시작은 추진에 포함 안 함)
+   [KPI]           목표값·실적값·단위·산정 기준을 따로 저장. 달성률 = 실적 ÷ 목표 × 100 (100% 초과 허용)
+                   산정 기준: 미정(실적 없음) / 수동 입력 / 자동(카테고리 과제 평균 진척률·과제 완료율·완료 과제 수)
+   ※ 과제 진척률과 KPI 달성률은 서로 다른 지표 — 산정 기준이 '자동'으로 지정된 KPI만 진척률을 실적으로 사용
 ============================================================ */
 function clampPct(v){v=Number(v);if(!isFinite(v))return 0;return Math.max(0,Math.min(100,v));}
 function roundPct(x){return Math.round(parseFloat(Number(x).toPrecision(12)));}   // 14.499999… 같은 부동소수 오차 보정 후 반올림
@@ -826,28 +897,83 @@ function calcTaskProgress(t){
 }
 function isExcluded(t){return EXCLUDED_STATUSES.includes(manualStatus(t));}
 function inScope(t,who){return who==='전체'||(t.assignees||[]).includes(who)||(t.subtasks||[]).some(s=>ownersOf(s).includes(who));}
+function statusCounts(statuses){const c={};STATUS_ORDER.forEach(k=>c[k]=0);statuses.forEach(s=>{if(c[s]!==undefined)c[s]++;});return c;}
+/* 팀(전체) 집계 — 과제당 1회 */
 function summarize(list){
   const inc=(list||[]).filter(t=>!isExcluded(t));
-  const n=inc.length, done=inc.filter(t=>taskStatus(t)==='완료').length, op=inc.filter(t=>taskStatus(t)==='운영중').length;
-  return {n,done,op,running:n-done,rate:n?roundPct(done/n*100):0,
-    avg:n?roundPct(inc.reduce((a,t)=>a+clampPct(t.progress),0)/n):0, excluded:(list||[]).length-n};
+  const n=inc.length, counts=statusCounts(inc.map(taskStatus));
+  const subs=inc.flatMap(t=>t.subtasks||[]);
+  return {n,counts,done:counts['완료'],op:counts['운영중'],running:counts['준비중']+counts['진행중']+counts['운영중'],
+    rate:n?roundPct(counts['완료']/n*100):0,
+    avg:n?roundPct(inc.reduce((a,t)=>a+clampPct(t.progress),0)/n):0, excluded:(list||[]).length-n, nosub:inc.filter(t=>!(t.subtasks||[]).length).length, noown:0, personal:false,
+    subTotal:subs.length, subDone:subs.filter(s=>clampPct(s.progress)>=100).length};
 }
-function exclNote(s){return s.excluded?` (보류·제외 ${s.excluded}건 별도)`:'';}
+/* 개인 — 본인 담당 하위업무 기준(하위업무 미등록 과제는 0%로 포함) */
+function personalRole(t,who){if(!(t.subtasks||[]).length)return 'nosub';return (t.subtasks||[]).some(s=>ownersOf(s).includes(who))?'own':'noown';}
+function personalTaskProgress(t,who){
+  if(!(t.subtasks||[]).length)return 0;   // 하위업무 미등록 → 담당자 0% (직접 입력 진행률을 개인에게 똑같이 주지 않음)
+  const own=(t.subtasks||[]).filter(s=>ownersOf(s).includes(who));
+  if(!own.length)return null;              // 본인 담당 하위업무 없음 → 개인 집계 제외
+  return roundPct(own.reduce((a,s)=>a+clampPct(s.progress),0)/own.length);
+}
+function summarizePerson(list,who){
+  const L=(list||[]).filter(t=>!isExcluded(t)&&inScope(t,who));
+  const inc=L.filter(t=>personalRole(t,who)!=='noown'), vals=inc.map(t=>personalTaskProgress(t,who));
+  const counts=statusCounts(vals.map(statusFromProgress)), n=inc.length;
+  const own=L.flatMap(t=>(t.subtasks||[]).filter(s=>ownersOf(s).includes(who)));
+  return {n,counts,done:counts['완료'],op:counts['운영중'],running:counts['준비중']+counts['진행중']+counts['운영중'],
+    rate:n?roundPct(counts['완료']/n*100):0, avg:n?roundPct(vals.reduce((a,b)=>a+b,0)/n):0,
+    excluded:(list||[]).filter(t=>inScope(t,who)).length-L.length, nosub:inc.filter(t=>personalRole(t,who)==='nosub').length, noown:L.length-n, personal:true,
+    subs:own.length, subTotal:own.length, subDone:own.filter(s=>clampPct(s.progress)>=100).length};
+}
+function summarizeFor(list,who){if(who===undefined)who=selAssignee;return who==='전체'?summarize(list):summarizePerson(list,who);}
+/* 화면에 보일 과제 진척률(팀: 과제 전체 / 개인: 본인 몫 · 미등록 0% · 본인 몫 없음 null) */
+function progFor(t,who){if(who===undefined)who=selAssignee;return who==='전체'?(t.progress||0):personalTaskProgress(t,who);}
+function exclNote(s){return s.excluded?` · 집계 제외 ${s.excluded}건(보류·취소·이월 등)`:'';}
+function personNote(s){return s.personal?`${s.nosub?` · 미등록 ${s.nosub}건 0% 포함`:''}${s.noown?` · 본인 몫 없음 ${s.noown}건 제외`:''}`:'';}
+function cntText(s){return `전체 ${s.n} · 추진 ${s.running} · 완료 ${s.done} · 미시작 ${s.counts['미시작']}`;}
 function orphanCats(src){const S=src||state,cl=CATS(S);return [...new Set((S.tasks||[]).map(t=>t.category))].filter(c=>c&&!cl.includes(c)&&c!==MISC);}
-/* KPI(후행 KPI 목표) "실적/목표단위" 예) 40/85%, 5/50개, 0/3억원 → 실적·목표·단위·달성률 분리 (진척률과는 별개 지표) */
-function parseKpi(frac){
-  const m=/^\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([^\d\s\/]*)\s*\/\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)\s*$/.exec(String(frac||''));
-  if(!m)return null;
-  const a=parseFloat(m[1].replace(/,/g,'')), tg=parseFloat(m[3].replace(/,/g,'')), ua=m[2].trim(), u=m[4].trim();
-  if(!isFinite(a)||!isFinite(tg))return null;
-  if(ua&&u&&!u.startsWith(ua))return null;   // 실적·목표 단위가 다르면(예: 5천만/3억원) 계산하지 않음
-  return {actual:a,target:tg,unit:u||ua,pct:tg>0?roundPct(a/tg*100):null};
+/* ---------- KPI ---------- */
+function kpiMethodLabel(m){const f=KPI_METHODS.find(x=>x[0]===(m||''));return f?f[1]:'산정 기준 미정';}
+function numOrNull(v){if(v===null||v===undefined||String(v).trim()==='')return null;const n=Number(String(v).replace(/,/g,''));return isFinite(n)?n:null;}
+function fmtNum(n){if(n===null||n===undefined)return '';return (Math.round(n*100)/100).toLocaleString('ko-KR');}
+/* 예전 "실적/목표단위"·"목표단위" 문자열 해석 (예: 40/85%, 5/50개, 0/3억원, 85%) */
+function parseKpiText(frac){
+  const s=String(frac||'').trim();if(!s)return null;
+  let m=/^([0-9][0-9,]*(?:\.[0-9]+)?)\s*([^\d\s\/]*)\s*\/\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)$/.exec(s);
+  if(m)return {actual:numOrNull(m[1]),target:numOrNull(m[3]),unit:(m[4]||m[2]||'').trim()};
+  m=/^([0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)$/.exec(s);
+  if(m)return {actual:null,target:numOrNull(m[1]),unit:(m[2]||'').trim()};
+  return null;
 }
-function kpiHint(frac){
-  if(!String(frac||'').trim())return '';
-  const r=parseKpi(frac);
-  if(!r||r.pct===null)return '⚠ 「실적/목표+단위」 형식(예: 40/85%, 5/50개, 1.5/3억원)일 때 달성률이 자동 계산됩니다.';
-  return `실적 ${r.actual} / 목표 ${r.target}${r.unit?' '+r.unit:''} → 달성률 ${r.pct}% (자동 계산 · 전략목표 진척률과는 별개)`;
+function plainNum(n){return String(Math.round(n*100)/100);}
+function kpiFracText(k){if(k.target===null||k.target===undefined)return '';return (k.method==='manual'&&k.actual!==null&&k.actual!==undefined?plainNum(k.actual)+'/':'')+plainNum(k.target)+(k.unit||'');}   // 예전 형식 사본(참고·호환용)
+/* KPI 실적·달성률 계산 (src: 다른 시점 데이터) */
+function kpiCalc(k,src){
+  const S=src||state, m=k.method||'', unit=k.unit||'', target=numOrNull(k.target);
+  const s=summarize(((S.tasks)||[]).filter(t=>t.category===k.label));
+  let actual=null, auto=false, msg='';
+  if(m==='manual'){actual=numOrNull(k.actual);if(actual===null)msg='실적 미입력';}
+  else if(m==='auto_avg'||m==='auto_rate'){auto=true;if(unit&&unit!=='%')msg='단위가 %일 때만 자동 집계';else actual=s.n?(m==='auto_avg'?s.avg:s.rate):null;}
+  else if(m==='auto_done'){auto=true;actual=s.done;}
+  else msg='산정 기준 미정';
+  const rate=(actual!==null&&target!==null&&target>0)?roundPct(actual/target*100):null;   // 100% 초과 허용
+  if(!msg&&target===null)msg='목표 미입력';
+  return {target,unit,method:m,methodLabel:kpiMethodLabel(m),actual,auto,rate,msg,basis:k.basis||''};
+}
+function kpiLineHTML(k,src,prefix){
+  if(!k)return '<span class="kpi-na">KPI 대상 아님</span>';
+  const c=kpiCalc(k,src), u=c.unit||'';
+  const tgt=c.target!==null?`${fmtNum(c.target)}${u}`:'미입력';
+  const act=c.actual!==null?`${fmtNum(c.actual)}${u}${c.auto?'<small>(자동)</small>':'<small>(수동)</small>'}`:`<em>${esc(c.msg||'–')}</em>`;
+  return `<span class="kpi-line">${prefix||'KPI'} 목표 <b>${tgt}</b> · 실적 <b>${act}</b> · 달성률 <b class="kpi-rate">${c.rate!==null?c.rate+'%':'–'}</b></span>`;
+}
+function kpiSnapshotOf(k){return {target:numOrNull(k.target),actual:numOrNull(k.actual),unit:k.unit||'',method:k.method||'',basis:k.basis||''};}
+function kpiHistPush(k,before,note,force){   // 값이 바뀐 경우(또는 force)에만 이력 추가
+  const after=kpiSnapshotOf(k);
+  if(before&&JSON.stringify(before)===JSON.stringify(after)&&!force)return;
+  k.history=Array.isArray(k.history)?k.history:[];
+  k.history.push({at:new Date().toISOString(),before:before||null,after,note:note||''});
 }
 function filteredTasks(who,src){const w=who===undefined?selAssignee:who;const ts=((src||state).tasks)||[];return w==='전체'?ts:ts.filter(t=>inScope(t,w));}
 // 진행 안 된 후행지표: 진행률 0 + 하위업무 없음 → 선행지표 대시보드에서 기본 숨김
@@ -980,8 +1106,9 @@ function render(){
 ============================================================ */
 function viewDashboard(){
   const mainTasks=state.tasks.filter(t=>t.category!==MISC);
-  const S=summarize(mainTasks);   // 공통 계산(보류·제외만 빠짐) — 건수·완료·운영·평균 모두 같은 대상
-  const total=S.n, done=S.done, op=S.op, rate=S.rate, running=S.running;
+  const S=summarize(mainTasks);   // KPI 대상(기타업무 제외) — 건수·상태·평균 모두 같은 대상
+  const SA=summarize(state.tasks);   // 전체 업무 현황(기타업무 포함)
+  const total=S.n, done=S.done, rate=S.rate, running=S.running;
   const catAvg={}, catSum={};
   const CL=CATS();
   // 기타업무도 메인에 카드로 표시(팀 평균·현황 집계에서는 제외)
@@ -1010,18 +1137,18 @@ function viewDashboard(){
     </div>`;
   };
   const goalCard=(c)=>{
-    const ts=state.tasks.filter(t=>t.category===c).slice().sort((a,b)=>(b.progress||0)-(a.progress||0));
-    const kobj=state.kpis.find(k=>k.label===c);
+    const kobj=c===MISC?null:state.kpis.find(k=>k.label===c);
     const open=selDashCat===c;
     return `<div class="goal-card ${open?'active':''}" onclick="selectDashCat('${c}')">
-      <div class="goal-top"><span class="goal-name">${esc(c)}</span><span class="goal-pct">${catAvg[c]}%</span></div>
-      <div class="goal-sub">후행지표 ${catSum[c].n}건${exclNote(catSum[c])}${kobj&&kobj.frac?` · 목표 ${esc(kobj.frac)}`:''} <span class="goal-more">${open?'▲ 접기':'▼ 펼치기'}</span></div>
+      <div class="goal-top"><span class="goal-name">${esc(c)}</span><span class="goal-pct"><span class="pct-cap">과제 진척률</span>${catSum[c].n?catAvg[c]+'%':'–'}</span></div>
+      <div class="goal-sub">${cntText(catSum[c])}${exclNote(catSum[c])}${c===MISC?' · 핵심 KPI 제외':''} <span class="goal-more">${open?'▲ 접기':'▼ 펼치기'}</span></div>
+      <div class="goal-kpi">${c===MISC?'<span class="kpi-na">기타업무 — 핵심 KPI·핵심 과제 진척률 집계 제외</span>':kpiLineHTML(kobj)}</div>
     </div>`;
   };
   const goalDetail=(c)=>{
     const ts=state.tasks.filter(t=>t.category===c).slice().sort((a,b)=>(b.progress||0)-(a.progress||0));
     return `<div class="goal-detail">
-      <div class="gd-head"><b>${esc(c)}</b><span>후행지표 ${catSum[c].n}건${exclNote(catSum[c])} · 평균 ${catAvg[c]}%</span>
+      <div class="gd-head"><b>${esc(c)}</b><span>${cntText(catSum[c])}${exclNote(catSum[c])} · 하위업무 완료 ${catSum[c].subDone}/${catSum[c].subTotal} · 과제 진척률 ${catSum[c].n?catAvg[c]+'%':'–'}</span>
         <button class="btn btn-pri btn-sm" onclick="openTaskModal('','${c}')">＋ 후행지표 추가</button></div>
       <div class="gd-body">${ts.map(trowMini).join('')||'<div class="goal-empty">등록된 후행지표가 없습니다.</div>'}</div>
     </div>`;
@@ -1041,7 +1168,7 @@ function viewDashboard(){
         <div class="ttl">${esc(t.title)}</div>
         <div class="meta">담당 · ${esc((t.assignees||[]).join(', '))||'미지정'}</div>
       </div>
-      <span class="badge ${badgeClass(taskStatus(t))}">${esc(taskStatus(t))}</span>
+      <span class="badge ${badgeClass(statusText(t))}">${esc(statusText(t))}</span>
       <div class="prog"><div class="bar"><div class="fill" style="width:${t.progress}%;background:${barColor(t.progress)}"></div></div><span class="pct">${t.progress}%</span></div>
       <div class="row-tools">
         <button class="icon-btn" onclick="openTaskModal('${t.id}')" title="수정">✎</button>
@@ -1052,7 +1179,7 @@ function viewDashboard(){
   return `
     <div class="page-head">
       <div class="ph-left">${backBtnHTML()}<div><h2>기술연구소 대시보드</h2><div class="sub">팀 미션 · 전략목표 · 후행지표 현황</div></div></div>
-      <button class="btn btn-line" onclick="openMissionKpi()">✎ 전략목표 목표 수정</button>
+      <button class="btn btn-line" onclick="openMissionKpi()">✎ 미션 · KPI 설정</button>
     </div>
 
     <div class="dash-top">
@@ -1061,42 +1188,120 @@ function viewDashboard(){
         <div class="dm-txt">${esc(state.mission)}</div>
       </div>
       <div class="dash-stats2">
-        <div class="ds2-lbl">후행지표 현황</div>
-        <div class="ds2-row">
-          <span class="ds2 s-run"><b>${running}</b>진행</span>
+        <div class="ds2-lbl">KPI 대상 과제 현황 <span style="font-weight:600;color:var(--faint)">(기타업무 제외 ${total}건${exclNote(S)})</span></div>
+        <div class="ds2-row st">
+          <span class="ds2 s-none"><b>${S.counts['미시작']}</b>미시작</span>
+          <span class="ds2 s-rdy"><b>${S.counts['준비중']}</b>준비중</span>
+          <span class="ds2 s-prog"><b>${S.counts['진행중']}</b>진행중</span>
+          <span class="ds2 s-op"><b>${S.counts['운영중']}</b>운영중</span>
           <span class="ds2 s-done"><b>${done}</b>완료</span>
-          <span class="ds2 s-op"><b>${op}</b>운영</span>
           <span class="ds2 s-rate"><b>${rate}%</b>완료율</span>
         </div>
+        <div class="ds2-all">KPI 대상 <b>${total}</b>건 = 추진 <b>${running}</b>(준비중+진행중+운영중) + 완료 <b>${done}</b> + 미시작 <b>${S.counts['미시작']}</b> · 하위업무 완료 ${S.subDone}/${S.subTotal}<br>전체 업무 현황(기타업무 포함 <b>${SA.n}</b>건): 추진 ${SA.running} · 완료 ${SA.done} · 미시작 ${SA.counts['미시작']}${SA.excluded?` · 집계 제외 ${SA.excluded}건`:''}</div>
       </div>
     </div>
 
-    <div class="dash-goal-label"><span>전략목표별 진척률</span><b>팀 평균 ${avg}%</b></div>
+    <div class="dash-goal-label"><span>전략목표별 과제 진척률 · KPI 달성률<button class="calc-btn" onclick="calcOpen=!calcOpen;render()">ⓘ 계산 기준</button></span><b>핵심 과제 진척률 ${avg}% <small style="font-weight:600;color:var(--faint)">(KPI 대상 ${total}건 평균)</small></b></div>
+    ${calcOpen?calcInfoHTML('전체'):''}
     ${goalRows}`;
+}
+/* 계산 공식·집계 대상 안내(화면에서 확인) */
+let calcOpen=false;
+function calcInfoHTML(who,src){
+  const S0=src||state, all=(S0.tasks||[]);
+  const misc=all.filter(t=>t.category===MISC).length, exL=all.filter(t=>t.category!==MISC&&isExcluded(t)), nm=all.filter(t=>t.category!==MISC&&!isExcluded(t)).length;
+  const exList=all.filter(isExcluded).map(t=>`${esc(t.title)}(${esc(exclText(t))})`).join(', ');
+  let personal='';
+  if(who&&who!=='전체'){
+    const p=summarizePerson(all.filter(t=>t.category!==MISC),who);
+    personal=`<li><b>${esc(who)} 개인 진척률 ${p.n?p.avg+'%':'–'}</b> = 집계 대상 ${p.n}건의 개인 진척률 평균 · 집계 대상 = 본인 담당 하위업무가 있는 과제 ${p.n-p.nosub}건 + 하위업무 미등록 과제 ${p.nosub}건(0%) · 제외 = 본인 담당 하위업무가 없는 과제 ${p.noown}건${p.excluded?` · 보류·취소·이월 ${p.excluded}건`:''} · 추진 ${p.running} · 완료 ${p.done} · 미시작 ${p.counts['미시작']} · 본인 하위업무 완료 ${p.subDone}/${p.subTotal}</li>`;
+  }
+  return `<div class="calc-panel"><b>계산 기준</b><ul>
+    <li><b>과제 진척률</b> = 하위업무 진행률 평균(하위업무가 없으면 직접 입력값) · 최대 100% — 과제가 진행 중이어도 완료된 하위업무는 그만큼 반영</li>
+    <li><b>핵심 과제 진척률(팀)</b> = KPI 대상 과제의 과제 진척률 평균 · 대상 ${nm}건 = 전체 ${all.length}건 − 기타업무 ${misc}건 − 보류·취소·이월·제외 ${exL.length}건 · 과제당 1회 집계(공동 담당 중복 없음) · 각 과제는 지정된 카테고리 1곳에만 집계</li>
+    <li><b>건수</b>: 전체 = 집계 대상 과제 · 추진 = 준비중+진행중+운영중 · 완료 · 미시작(추진에 포함 안 함)</li>
+    <li><b>개인 진척률</b> = 과제별 본인 담당 하위업무 진행률 평균의 평균. 하위업무 미등록 과제는 과제 담당자에게 0%로 포함(하위업무 등록 후 반영), 본인 담당 하위업무가 없는 과제는 제외. 공동 담당 하위업무는 각 담당자에 모두 반영(팀 집계는 과제당 1회). 개인별 정량 목표는 두지 않음</li>${personal}
+    <li><b>KPI 달성률</b> = 실적 ÷ 목표 × 100(100% 초과 가능). 실적은 KPI별 산정 기준으로만 반영 — 수동 입력 / 자동·과제 평균 진척률(해당 카테고리 KPI 대상 과제 평균, %) / 자동·과제 완료율(완료 ÷ 대상 × 100, %) / 자동·완료 과제 수(상태 완료 과제 수). 산정 기준 미정이면 실적·달성률 표시 안 함</li>
+    <li><b>기타업무</b>: 전체 업무 현황·개인 수행 내역에는 포함, 핵심 KPI·핵심 과제 진척률에서는 제외</li>
+    <li><b>상태</b>: 미시작 0% · 준비중 1~40% · 진행중 41~80% · 운영중 81~99%(또는 직접 지정) · 완료 100% / 보류·취소·차년도 이월·제외는 집계 제외(사유 기록)${exList?` — 현재: ${exList}`:' — 현재 해당 없음'}</li>
+  </ul></div>`;
 }
 function addCategory(){
   const v=(prompt('새 전략목표 카드 이름')||'').trim();if(!v)return;
   if(CATS().includes(v)||v===MISC){toast('이미 있는 이름입니다');return;}
-  state.kpis.push({label:v,frac:''});save();render();if(view==='leading')bindLeading();toast(v+' 카드 추가됨');   // pct·실적·목표·단위는 normalizeState 가 frac 에서 계산
+  const k={label:v,target:null,actual:null,unit:'%',method:'',basis:'',history:[]};kpiHistPush(k,null,'카드 추가',true);
+  state.kpis.push(k);save();render();if(view==='leading')bindLeading();toast(v+' 카드 추가됨');
+}
+/* KPI 입력 칸(목표값·단위·산정 기준·실적값·산정 기준 설명) + 변경 이력 */
+function kpiEditorHTML(k,i){
+  const m=k.method||'';
+  const hist=(k.history||[]).slice().reverse().map(h=>{
+    const d=String(h.at||'').slice(0,16).replace('T',' ');
+    const desc=h.legacy!==undefined?`설정값 「${esc(h.legacy||'(없음)')}」`
+      :`목표 ${h.after&&h.after.target!==null?fmtNum(h.after.target)+(h.after.unit||''):'–'} · 실적 ${h.after&&h.after.actual!==null?fmtNum(h.after.actual):'–'} · ${kpiMethodLabel(h.after&&h.after.method)}${h.before?` (이전: 목표 ${h.before.target!==null?fmtNum(h.before.target)+(h.before.unit||''):'–'}, 실적 ${h.before.actual!==null?fmtNum(h.before.actual):'–'}, ${kpiMethodLabel(h.before.method)})`:''}`;
+    return `<li>${esc(d)} — ${esc(h.note||'')} ${desc}</li>`;}).join('');
+  return `<div class="kpi-ed" data-i="${i}">
+    <div class="kpi-ed-h"><b>${esc(k.label)}</b><span id="kpi-prev-${i}"></span></div>
+    <div class="kpi-ed-row">
+      <label>목표값<input id="kt-${i}" type="number" step="any" value="${k.target!==null&&k.target!==undefined?k.target:''}" oninput="kpiPreview(${i})"></label>
+      <label>단위<input id="ku-${i}" value="${esc(k.unit||'')}" placeholder="%, 건, 억원" oninput="kpiPreview(${i})"></label>
+      <label>실적 산정 기준<select id="km-${i}" onchange="kpiPreview(${i})">${KPI_METHODS.map(([v,l])=>`<option value="${v}" ${m===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label>실적값(수동)<input id="ka-${i}" type="number" step="any" value="${m==='manual'&&k.actual!==null&&k.actual!==undefined?k.actual:''}" oninput="kpiPreview(${i})"></label>
+    </div>
+    <label class="kb">산정 기준 설명<input id="kb-${i}" value="${esc(k.basis||'')}" placeholder="예) 연말 기준 품질 클레임 감소율, 조달 등록 완료 품목 수"></label>
+    <div class="kpi-scope" id="kpi-scope-${i}"></div>
+    <details><summary>변경 이력 ${(k.history||[]).length}건</summary><ul>${hist||'<li>기록 없음</li>'}</ul></details>
+  </div>`;
+}
+function kpiReadEditor(i){
+  return {target:numOrNull($('#kt-'+i).value),unit:($('#ku-'+i).value||'').trim(),method:$('#km-'+i).value,
+    actual:$('#km-'+i).value==='manual'?numOrNull($('#ka-'+i).value):null,basis:($('#kb-'+i).value||'').trim()};
+}
+function kpiPreview(i){
+  const el=$('#kpi-prev-'+i);if(!el)return;
+  const label=($('.kpi-ed[data-i="'+i+'"] .kpi-ed-h b')||{}).textContent;
+  const v=Object.assign({label},kpiReadEditor(i));
+  const a=$('#ka-'+i);if(a)a.disabled=v.method!=='manual';
+  const c=kpiCalc(v);
+  el.textContent=c.rate!==null?`실적 ${fmtNum(c.actual)}${c.unit} → 달성률 ${c.rate}%${c.auto?' (자동)':''}`:(c.msg||'');
+  const sc=$('#kpi-scope-'+i);if(sc)sc.textContent=kpiScopeText(v);
+}
+/* 자동 집계 KPI 의 집계 대상·산식 설명 */
+function kpiScopeText(k,src){
+  const m=k.method||'', S=src||state, all=(S.tasks||[]).filter(t=>t.category===k.label), s=summarize(all);
+  const scope=`집계 대상: 「${k.label}」 카테고리 과제 ${s.n}건${s.excluded?`(보류·취소·이월 ${s.excluded}건 제외)`:''} · 다른 카테고리·기타업무 미포함`;
+  if(m==='auto_avg')return `${scope} · 실적 = 과제 진척률 평균`;
+  if(m==='auto_rate')return `${scope} · 실적 = 완료 ${s.done}건 ÷ ${s.n}건 × 100`;
+  if(m==='auto_done')return `${scope} · 실적 = 상태가 완료인 과제 수(${s.done}건)`;
+  if(m==='manual')return '실적 = 직접 입력한 값(산정 기준 설명에 근거를 적어 주세요)';
+  return '산정 기준이 정해지지 않아 실적·달성률을 표시하지 않습니다';
+}
+function kpiApplyEditor(k,i,note,force){
+  const before=kpiSnapshotOf(k), v=kpiReadEditor(i);
+  Object.assign(k,v);
+  kpiHistPush(k,before,note||'KPI 설정 변경',force);
 }
 function editCategory(c){
   const tasks=state.tasks.filter(t=>t.category===c);
+  const k=state.kpis.find(x=>x.label===c)||{label:c};
   openModal(`
-    <h3>전략목표 카드 수정</h3>
+    <h3>전략목표 카드 · KPI 수정</h3>
     <div class="fld"><label>이름</label><input id="cat-name" value="${esc(c)}"></div>
-    <div class="fld"><label>목표(참고용)</label><input id="cat-frac" value="${esc((state.kpis.find(k=>k.label===c)||{}).frac||'')}" placeholder="예) 40/85%" oninput="document.getElementById('cat-calc').textContent=kpiHint(this.value)">
-      <div class="hint" id="cat-calc">${esc(kpiHint((state.kpis.find(k=>k.label===c)||{}).frac))}</div></div>
+    ${kpiEditorHTML(k,0)}
+    <div class="hint" style="margin:-2px 0 12px">카드의 큰 숫자는 <b>과제 진척률</b>(하위업무 평균, 자동)입니다. KPI 달성률은 위 실적 산정 기준에 따라 따로 계산됩니다.</div>
     <div class="modal-foot">
       <button class="btn btn-line btn-sm" style="margin-right:auto;color:#d33" onclick="delCategory('${esc(c)}')" ${tasks.length?'disabled title="후행지표가 있으면 삭제할 수 없습니다" style="margin-right:auto;opacity:.45"':''}>🗑 카드 삭제${tasks.length?` (후행지표 ${tasks.length}건)`:''}</button>
       <button class="btn btn-line" onclick="closeModal()">취소</button>
       <button class="btn btn-pri" onclick="saveCategory('${esc(c)}')">저장</button>
-    </div>`);
+    </div>`, true);
+  kpiPreview(0);
 }
 function saveCategory(old){
   const v=($('#cat-name').value||'').trim();if(!v){toast('이름을 입력해 주세요');return;}
   if(v!==old&&(CATS().includes(v)||v===MISC)){toast('이미 있는 이름입니다');return;}
   const k=state.kpis.find(x=>x.label===old);if(!k)return;
-  k.label=v;k.frac=$('#cat-frac').value;
+  kpiApplyEditor(k,0,v!==old?`카드 이름 변경(${old} → ${v})`:'KPI 설정 변경',v!==old);
+  k.label=v;
   state.tasks.forEach(t=>{if(t.category===old)t.category=v;});
   if(selDashCat===old)selDashCat=v;
   save();closeModal();render();if(view==='leading')bindLeading();toast('저장됨');
@@ -1131,8 +1336,8 @@ function viewLeading(){
   const tasks=showHidden?tasksAll:tasksAll.filter(t=>!isIdle(t));   // 목록 표시용(미시작 숨김) — 계산은 tasksAll 기준
   let cnt1=0,over=0;const wk=todayStr();
   tasksAll.forEach(t=>visSubs(t).forEach(s=>{cnt1++;if(s.deadline&&s.deadline<wk&&(s.progress||0)<100)over++;}));
-  const SB=summarize(tasksAll.filter(t=>t.category!==MISC));
-  const avgAll=SB.avg;
+  const SB=summarizeFor(tasksAll.filter(t=>t.category!==MISC));   // 팀: 과제 진척률 / 개인: 본인 하위업무 기준
+  const avgAll=SB.avg, isP=selAssignee!=='전체';
 
   // group by 전략목표 (KPI categories); 기타업무 rendered separately
   const groups={}, groupsAll={};
@@ -1158,14 +1363,19 @@ function viewLeading(){
           <div class="ac-title" style="display:flex;justify-content:space-between;align-items:center">담당자 <button class="btn btn-line btn-sm" onclick="openMemberModal()" title="담당자 추가/변경/삭제">⚙ 관리</button></div>
           <div class="ac-list">${chips}</div>
           <div class="ac-stats">
-            <div class="row"><span>후행지표</span><b>${SB.n}</b></div>
-            <div class="row"><span>하위업무</span><b>${cnt1}</b></div>
-            <div class="row ${over?'warn':''}"><span>마감 초과</span><b>${over}</b></div>
-            <div class="row"><span>평균 진척</span><b>${avgAll}%</b></div>
+            ${isP?`<div class="row" title="본인 담당 하위업무가 있는 과제 + 하위업무 미등록 과제(0%) · 기타업무·보류·취소·이월 제외"><span>집계 대상 과제<small>미등록 ${SB.nosub}건 0% 포함</small></span><b>${SB.n}</b></div>
+            <div class="row" title="하위업무는 있으나 본인 담당 하위업무가 없는 과제 + 보류·취소·이월"><span>집계 제외<small>본인 몫 없음 ${SB.noown}${SB.excluded?` · 보류 등 ${SB.excluded}`:''}</small></span><b>${SB.noown+SB.excluded}</b></div>`
+            :`<div class="row"><span>KPI 대상 과제<small>기타업무 제외</small></span><b>${SB.n}</b></div>
+            <div class="row"><span>전체 과제<small>기타업무 포함</small></span><b>${tasksAll.length}</b></div>`}
+            <div class="row"><span>추진·완료·미시작<small>${isP?'본인 몫':'KPI 대상'}</small></span><b style="white-space:nowrap">${SB.running}·${SB.done}·${SB.counts['미시작']}</b></div>
+            <div class="row"><span>${isP?'본인 하위업무':'하위업무'}<small>기타업무 포함</small></span><b>${cnt1}</b></div>
+            <div class="row ${over?'warn':''}"><span>마감 초과<small>기타업무 포함</small></span><b>${over}</b></div>
+            <div class="row"><span>${isP?'개인 진척률':'핵심 과제 진척률'}<button class="calc-btn" onclick="calcOpen=!calcOpen;render();bindLeading()">ⓘ 계산 기준</button></span><b>${avgAll}%</b></div>
           </div>
         </div>
         <div class="cal-card">${calendarHTML()}</div>
       </div>
+      ${calcOpen?calcInfoHTML(selAssignee):''}
 
       <div class="strat-list">${stratCards||(idleCnt&&!showHidden?'<div class="sg-empty">진행 중인 후행지표가 없습니다. 「미시작 후행지표 보기」에서 하위업무를 추가하면 여기에 표시됩니다.</div>':'')}${miscCard}</div>
     </div>`;
@@ -1173,9 +1383,10 @@ function viewLeading(){
 
 function strategyCard(cat,tasks,isMisc,calcList){
   const all=calcList||tasks;            // 계산 대상(숨긴 미시작 포함)
-  const s=summarize(all), avg=s.avg;
+  const s=summarizeFor(all), avg=s.avg, isP=selAssignee!=='전체';
   const hiddenN=all.length-tasks.length;
-  const arr=[...tasks.filter(t=>(t.progress||0)<100),...tasks.filter(t=>(t.progress||0)>=100)];   // 완료(100%)는 맨 아래, 나머지는 등록·드래그 순서
+  const dp=t=>{const v=progFor(t);return v===null?-1:v;};
+  const arr=[...tasks.filter(t=>dp(t)<100),...tasks.filter(t=>dp(t)>=100)];   // 완료(100%)는 맨 아래, 나머지는 등록·드래그 순서
   const cards=arr.map(leadCard).join('');
   const empty=tasks.length?'':`<div class="sg-empty">${hiddenN?`미시작 후행지표 ${hiddenN}건 — 「미시작 후행지표 보기」에서 열 수 있어요.`:(isMisc?'그 외 업무를 여기에 추가하세요.':'후행지표 없음 — 아래에서 업무를 추가하세요.')}</div>`;
   const addBtn=isMisc?`<button class="add-misc" onclick="addMisc()">＋ 기타업무 추가</button>`:`<button class="add-misc" onclick="openTaskModal('',this.closest('.sg-card').dataset.cat)">＋ 업무 추가</button>`;
@@ -1183,9 +1394,9 @@ function strategyCard(cat,tasks,isMisc,calcList){
     <div class="sg-card${isMisc?' misc':''}" data-cat="${esc(cat)}">
       <div class="sg-head">
         ${isMisc?'':`<span class="drag-handle cat-handle" draggable="true" data-cat="${esc(cat)}" title="드래그하여 카드 순서 변경">⠿</span>`}
-        <div class="sg-ttl"><b>${esc(cat)}</b><div class="sg-sub">${isMisc?'그 외 업무':'전략목표'} · 후행지표 ${s.n}건${exclNote(s)}${hiddenN?` · 미시작 ${hiddenN}건 숨김`:''}</div></div>
+        <div class="sg-ttl"><b>${esc(cat)}</b><div class="sg-sub">${isMisc?'그 외 업무 · 핵심 KPI 제외 · ':''}${isP?'개인 ':''}${cntText(s)}${exclNote(s)}${personNote(s)}${hiddenN?` · 미시작 ${hiddenN}건 숨김`:''} · ${isP?'개인 진척률':'과제 진척률'}</div></div>
         <span class="sg-bar"><span style="width:${avg}%;background:${barColor(avg)}"></span></span>
-        <span class="sg-pct">${avg}%</span>
+        <span class="sg-pct">${s.n?avg+'%':'–'}</span>
         ${isMisc?'':`<button class="icon-btn" onclick="editCategory('${esc(cat)}')" title="카드 이름·목표 수정 / 삭제">✎</button>`}
       </div>
       <div class="sg-body" data-cat="${esc(cat)}">${cards}${empty}${addBtn}</div>
@@ -1195,16 +1406,23 @@ function strategyCard(cat,tasks,isMisc,calcList){
 function leadCard(t){
   const subs=leadCardSubs(t);
   const who=(t.assignees||[]).join(', ')||'미지정';
-  const idle=isIdle(t);
+  const idle=isIdle(t), isP=selAssignee!=='전체';
+  const pp=progFor(t), role=isP?personalRole(t,selAssignee):'';
+  const shown=pp===null?0:pp;
+  const mode=(t.subtasks||[]).length?`하위업무 ${isP?'본인 '+visSubs(t).length+'건 / 전체 '+(t.subtasks||[]).length+'건':visSubs(t).length+'건'} · 자동`:'<span class="tag-x">진행률 직접 입력</span>';
+  const pnote=isExcluded(t)?`<span class="tag-x">${esc(exclText(t))}</span>`
+    :isP?(role==='nosub'?`<span class="tag-x">하위업무 미등록 · 개인 0% 반영</span> 하위업무를 등록하면 본인 몫이 반영됩니다 · 과제 전체 ${t.progress||0}%`
+      :pp===null?`<span class="tag-x">본인 하위업무 없음 · 개인 집계 제외</span> 과제 전체 ${t.progress||0}%`:`내 몫(본인 하위업무) 기준 · 과제 전체 ${t.progress||0}%`):'';
   return `
-    <div class="lg-card ${idle?'dim':''} ${t._open?'open':''} ${(t.progress||0)>=100?'done':''}" data-tid="${t.id}">
+    <div class="lg-card ${idle?'dim':''} ${t._open?'open':''} ${shown>=100?'done':''}" data-tid="${t.id}">
       <div class="lg-head" data-action="toggle" data-tid="${t.id}">
         <span class="drag-handle" draggable="true" data-tid="${t.id}" title="드래그하여 이동" onclick="event.stopPropagation()">⠿</span>
         <span class="caret">▶</span>
         <div class="lg-ttl">
           <div class="lg-top"><b>${esc(t.title||'(제목 없음)')}</b></div>
-          <div class="lg-meta"><span class="badge ${badgeClass(taskStatus(t))}">${esc(taskStatus(t))}</span> <span class="who-badge">${esc(who)}</span> · 하위업무 ${visSubs(t).length}건</div>
-          <div class="lg-prog"><span class="bar"><span class="fill" style="width:${t.progress}%;background:${barColor(t.progress)}"></span></span><span class="pct">${t.progress}%</span></div>
+          <div class="lg-meta"><span class="badge ${badgeClass(statusText(t))}">${esc(statusText(t))}</span> <span class="who-badge">${esc(who)}</span> · ${mode}</div>
+          <div class="lg-prog"><span class="bar"><span class="fill" style="width:${shown}%;background:${barColor(shown)}"></span></span><span class="pct">${pp===null?'–':pp+'%'}</span></div>
+          ${pnote?`<div class="lg-meta" style="margin-top:4px">${pnote}</div>`:''}
         </div>
         <span class="lg-tools">
           ${idle?`<button class="close-pill" onclick="event.stopPropagation();hideTask('${t.id}')" title="목록에서 닫기(숨기기)">✕ 닫기</button>`:''}
@@ -1455,33 +1673,41 @@ function todayDot(){return todayStr().replace(/-/g,'.');}
 function gbTaskCard(t){
   const all=selAssignee==='전체';
   const ownTag=(o)=>(o&&o!=='미지정')?`<span class="gb-own">${esc(o)}</span>`:'';
+  const pp=progFor(t), role=all?'':personalRole(t,selAssignee);
   const subs=visSubs(t).map(s=>`<div class="gb-lead"><span>${esc(s.title||'-')}</span>${all?ownTag(ownersText(s)):''}<b>${s.progress||0}%</b></div>`).join('');
+  const tag=isExcluded(t)?ownTag(exclText(t)):(role==='nosub'?ownTag('하위업무 미등록 · 개인 0% 반영'):(pp===null?ownTag('본인 하위업무 없음 · 개인 집계 제외'):''));
   return `<div class="gb-card">
     <div class="gb-card-h">
-      <span class="gb-t">${esc(t.title)}${isExcluded(t)?ownTag(manualStatus(t)+' · 평균 제외'):''}</span>
-      <span class="gb-p">${gbBar(t.progress)}<b>${t.progress||0}%</b></span>
+      <span class="gb-t">${esc(t.title)}${tag}${all&&!(t.subtasks||[]).length?ownTag('진행률 직접 입력'):''}</span>
+      <span class="gb-p">${gbBar(pp===null?0:pp)}<b>${pp===null?'–':pp+'%'}</b></span>
     </div>
     ${subs?`<div class="gb-subs">${subs}</div>`:''}
   </div>`;
 }
 function buildGrowthBoard(weekLabel,src){   // src: 지난 주 기록 등 다른 데이터(없으면 현재 데이터) — 전역 state 를 바꾸지 않음
-  const S0=src||state;
-  const who=selAssignee==='전체'?'기술연구소 전체':selAssignee;
-  const tasks=filteredTasks(selAssignee,S0).filter(t=>t.category!==MISC);
+  const S0=src||state, isP=selAssignee!=='전체';
+  const who=isP?selAssignee:'기술연구소 전체';
+  const scoped=filteredTasks(selAssignee,S0);
+  const tasks=scoped.filter(t=>t.category!==MISC), misc=scoped.filter(t=>t.category===MISC);
   const groups={};tasks.forEach(t=>{(groups[t.category]=groups[t.category]||[]).push(t)});
   const cats=[...CATS(S0),...orphanCats(S0)].filter(c=>groups[c]);
-  const overall=summarize(tasks).avg;   // 선행지표 화면 '평균 진척'과 같은 계산
-  const sections=cats.map(cat=>{
-    const arr=groups[cat].slice().sort((a,b)=>(b.progress||0)-(a.progress||0));
-    const avg=summarize(arr).avg;
+  const SO=summarizeFor(tasks);   // 메인·선행지표와 같은 계산(팀: 과제 진척률 / 개인: 본인 하위업무 기준)
+  const dp=t=>{const v=progFor(t);return v===null?-1:v;};
+  const secHTML=(cat,arr,isMisc)=>{
+    const s=summarizeFor(arr), k=isMisc?null:(S0.kpis||[]).find(x=>x.label===cat);
     return `<div class="gb-sec">
-      <div class="gb-sec-head"><span>${esc(cat)}</span><b>${avg}%</b></div>
-      <div class="gb-tasks">${arr.map(gbTaskCard).join('')}</div>
+      <div class="gb-sec-head"><span>${esc(cat)}</span><b><span class="pct-cap">${isP?'개인 진척률':'과제 진척률'}</span>${s.n?s.avg+'%':'–'}</b></div>
+      <div class="gb-cnt">${isP?'개인 ':''}${cntText(s)}${exclNote(s)}${personNote(s)} · ${isP?'본인 ':''}하위업무 완료 ${s.subDone}/${s.subTotal}</div>
+      <div class="gb-kpi">${isMisc?'<span class="kpi-na">기타업무 — 핵심 KPI·진척률 집계 제외</span>':kpiLineHTML(k,S0,isP?'팀 KPI':'KPI')}</div>
+      <div class="gb-tasks">${arr.slice().sort((a,b)=>dp(b)-dp(a)).map(gbTaskCard).join('')}</div>
     </div>`;
-  }).join('');
+  };
+  const sections=cats.map(cat=>secHTML(cat,groups[cat],false)).join('')+(misc.length?secHTML(MISC,misc,true):'');
+  const basis=isP?`개인 진척률 <b>${SO.n?SO.avg+'%':'–'}</b> <span class="gb-basis">본인 담당 하위업무 기준 · 집계 대상 ${SO.n}건(추진 ${SO.running} · 완료 ${SO.done} · 미시작 ${SO.counts['미시작']} · 하위업무 미등록 ${SO.nosub}건 0% 포함) · 제외 ${SO.noown+SO.excluded}건(본인 몫 없음 ${SO.noown}${SO.excluded?` · 보류 등 ${SO.excluded}`:''}) · 기타업무 제외</span>`
+    :`핵심 과제 진척률 <b>${SO.avg}%</b> <span class="gb-basis">KPI 대상 과제 ${SO.n}건 평균(기타업무 제외${SO.excluded?` · 집계 제외 ${SO.excluded}건`:''}) · 추진 ${SO.running} · 완료 ${SO.done} · 미시작 ${SO.counts['미시작']} · 하위업무 완료 ${SO.subDone}/${SO.subTotal}</span>`;
   return `<div class="gb-head">
       <div class="gb-h1">${esc(who)} 그로스보드 <span>${weekLabel?esc(weekLabel)+' 기록':todayDot()}</span></div>
-      <div class="gb-h2">달성률 <b>${overall}%</b></div>
+      <div class="gb-h2">${basis}</div>
     </div><div class="gb-grid">${sections||'<div class="gb-empty">표시할 후행지표가 없습니다.</div>'}</div>`;
 }
 function exportGrowthBoard(weekLabel,onDone,src){
@@ -1536,10 +1762,11 @@ function viewTools(){
       <a class="tool-open" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">열기 ${ic('ext',15)}</a>
     </div>`;
   const SHOW=4, list=snapMore?snapList:snapList.slice(0,SHOW), rest=snapList.length-SHOW;
-  const snapRows=list.map(r=>{const wk=(r.data&&r.data.week)||r.id.replace('snap:','');return `
+  const snapRows=list.map(r=>{const wk=snapWeek(r), ty=snapType(r);return `
         <div class="snap-row">
           <span class="snap-wk">${esc(wkLabel(wk))}</span>
-          <span class="snap-dt">${esc((r.data&&r.data.date)||'')} 저장</span>
+          <span class="snap-type ${ty==='manual'?'m':ty==='auto'?'':'old'}">${ty==='manual'?'수동 백업':ty==='auto'?'자동 백업':'주간 백업(이전 방식)'}</span>
+          <span class="snap-dt">${esc(snapWhen(r))} 저장</span>
           <span class="snap-acts">
             <button class="btn btn-line btn-sm" onclick="snapGrowthBoard('${r.id}')">${ic('image',14)} 그로스보드</button>
             <button class="btn btn-line btn-sm" onclick="downloadSnapshot('${r.id}')">${ic('download',14)} 파일</button>
@@ -1549,8 +1776,8 @@ function viewTools(){
   const backupBody=`
       <div class="bk-body">
         <div class="bk-why">이 대시보드는 팀 전체 데이터를 한 덩어리로 저장해서, 누군가 실수로 지우거나 덮어쓰면 모두의 화면이 함께 바뀌어요.
-          그래서 <b>매주 처음 접속할 때 전체 데이터를 한 부씩 자동으로 복사</b>해 둡니다. 문제가 생겼을 때 <b>「이 시점으로 되돌리기」</b>로 그 주 상태로 돌아갈 수 있고, 지난 주 그로스보드 이미지도 다시 만들 수 있어요.</div>
-        <div class="bk-sub"><h4>주간 자동 백업 <small>${snapList.length}개</small></h4>
+          그래서 <b>매주 처음 접속할 때 전체 데이터를 한 부씩 자동으로 복사</b>(자동 백업, 주 1회)해 둡니다. <b>「지금 백업하기」</b>는 누를 때마다 일시가 붙은 수동 백업으로 따로 저장되어 자동 백업을 덮어쓰지 않아요. 문제가 생겼을 때 <b>「이 시점으로 되돌리기」</b>로 그 시점으로 돌아갈 수 있고, 그 시점 그로스보드 이미지도 다시 만들 수 있어요.</div>
+        <div class="bk-sub"><h4>백업 기록 <small>자동 ${snapList.filter(r=>snapType(r)!=='manual').length}개 · 수동 ${snapList.filter(r=>snapType(r)==='manual').length}개</small></h4>
           <button class="btn btn-line btn-sm" onclick="saveSnapshotNow()">${ic('plus',14)} 지금 백업하기</button></div>
         ${list.length?`<div class="snap-list">${snapRows}</div>${rest>0?`<button class="more-btn" onclick="snapMore=!snapMore;render()">${snapMore?'최근 4개만 보기':`이전 기록 ${rest}개 더 보기`}</button>`:''}`
           :`<div style="font-size:12.5px;color:var(--faint);padding:14px;text-align:center;background:#faf9f5;border-radius:10px">${cloudOn?'아직 저장된 기록이 없습니다.':'클라우드에 연결되면 사용할 수 있어요.'}</div>`}
@@ -1671,28 +1898,34 @@ function replaceState(d){
 function restoreSnapshot(id){
   const row=snapList.find(r=>r.id===id);
   if(!row||!row.data||!row.data.snapshot){toast('기록을 찾을 수 없습니다');return;}
-  const wk=(row.data.week||id.replace('snap:',''));
-  if(!confirm(`${wk} 기록(${row.data.date||''})으로 되돌립니다.\n현재 데이터는 이 시점 데이터로 덮어써집니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?`))return;
+  const wk=snapWeek(row), lbl=`${wk} ${snapType(row)==='manual'?'수동':'자동'} 백업(${snapWhen(row)})`;
+  if(!confirm(`${lbl}으로 되돌립니다.\n현재 데이터는 이 시점 데이터로 덮어써집니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?`))return;
   replaceState(row.data.snapshot);
-  toast(wk+' 기록으로 복원됨 ✔');
+  toast(lbl+'으로 복원됨 ✔');
 }
-/* 주간 스냅샷 → JSON 파일로 내려받기 */
+/* 백업 기록 → JSON 파일로 내려받기 */
 function downloadSnapshot(id){
   const row=snapList.find(r=>r.id===id);
   if(!row||!row.data||!row.data.snapshot){toast('기록을 찾을 수 없습니다');return;}
-  const wk=(row.data.week||id.replace('snap:',''));
+  const wk=snapWeek(row), ty=snapType(row)==='manual'?'수동':'자동', when=snapWhen(row).replace(/[^0-9]/g,'').slice(0,12);
   const blob=new Blob([JSON.stringify(row.data.snapshot,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download=`기술연구소_백업_${wk}.json`;a.click();
+  a.download=`기술연구소_백업_${wk}_${ty}_${when}.json`;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('백업 파일 저장됨 ✔');
 }
-/* 수동 스냅샷(지금 시점 기록) */
+/* 백업 기록 정보: 주차 · 유형(auto/manual/이전 방식) · 일시 */
+function snapWeek(r){return (r.data&&r.data.week)||String(r.id).replace('snap:','').split(':')[0];}
+function snapType(r){return (r.data&&r.data.type)||(String(r.id).includes(':m:')?'manual':'old');}
+function snapWhen(r){const at=(r.data&&r.data.at)||r.updated_at||'';if(!at)return (r.data&&r.data.date)||'';const d=new Date(at);if(isNaN(d))return String(at);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;}
+/* 수동 백업 — 누를 때마다 일시가 붙은 별도 기록(같은 주 자동 백업·이전 수동 백업을 덮어쓰지 않음) */
 function saveSnapshotNow(){
   if(!cloudOn||!sb){toast('클라우드 연결이 필요합니다');return;}
-  const k=weekKey();const id='snap:'+k;
-  sb.from(CLOUD_TABLE).upsert({id,data:{week:k,date:todayStr(),snapshot:cloudPayload()},updated_at:new Date().toISOString()}).then(({error})=>{
+  const k=weekKey(), now=new Date(), p=n=>String(n).padStart(2,'0');
+  const stamp=`${now.getFullYear()}${p(now.getMonth()+1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  const id='snap:'+k+':m:'+stamp;
+  sb.from(CLOUD_TABLE).upsert({id,data:{week:k,date:todayStr(),at:now.toISOString(),type:'manual',snapshot:cloudPayload()},updated_at:now.toISOString()}).then(({error})=>{
     if(error){toast('저장 실패: '+error.message);return;}
-    toast(k+' 기록 저장됨 ✔');loadSnapshots();
+    toast(k+' 수동 백업 저장됨 ✔');loadSnapshots();
   });
 }
 function resetData(){if(confirm('모든 데이터를 초기 상태로 되돌립니다.\n(클라우드 연결 시 팀 전체 반영) 계속할까요?')){state=normalizeState(migrate(seed()));save();if(cloudOn&&sb&&cloudReady)cloudPush();render();toast('초기화됨');}}
@@ -1709,6 +1942,7 @@ function openTaskModal(id,presetCat){
   const curCat=t?t.category:(presetCat||CATS()[0]);
   const sel=t?(t.assignees||[]):(selAssignee!=='전체'?[selAssignee]:[]);
   const chips=(state.members||[]).map(m=>`<button type="button" class="assign-chip ${sel.includes(m)?'sel':''}" data-a="${esc(m)}" onclick="this.classList.toggle('sel')">${esc(m)}</button>`).join('');
+  const curSel=t?((manualStatus(t)==='제외'&&EXCL_KINDS[t.exclKind])?t.exclKind:manualStatus(t)):'';
   openModal(`
     <h3>${t?'후행지표 수정':'후행지표 추가'}</h3>
     <div class="fld"><label>전략목표</label>
@@ -1719,8 +1953,9 @@ function openTaskModal(id,presetCat){
     <div class="fld"><label>진행률 (%)</label><input id="m-prog" type="number" min="0" max="100" value="${t?t.progress:0}" ${t&&(t.subtasks||[]).length?'disabled':''}>
       ${t&&(t.subtasks||[]).length?'<div class="hint">하위업무 평균으로 자동 계산됩니다 (수정하려면 하위업무에서 조정)</div>':'<div class="hint">상태(미시작·준비중·진행중·운영중·완료)는 진행률에 따라 자동 표시됩니다. 하위업무를 등록하면 진행률도 자동 계산돼요.</div>'}</div>
     <div class="fld"><label>상태</label>
-      <select id="m-status">${[['','자동 (진행률 기준'+(t?' · 지금 '+statusFromProgress(t.progress):'')+')'],['운영중','운영중 (구축 후 운영 — 진행률 100%여도 유지)'],['보류','보류 (진행률·건수 집계에서 제외)'],['제외','제외 (진행률·건수 집계에서 제외)']]
-        .map(([v,l])=>`<option value="${v}" ${(manualStatus(t)||'')===v?'selected':''}>${l}</option>`).join('')}</select>
+      <select id="m-status" onchange="$('#m-reason-w').style.display=['보류','취소','이월','제외'].includes(this.value)?'':'none'">${[['','자동 (진행률 기준'+(t?' · 지금 '+statusFromProgress(t.progress):'')+')'],['운영중','운영중 (구축 후 운영 — 진행률 100%여도 유지)'],['보류','보류 (진행률·건수 집계에서 제외)'],['취소','취소 (진행률·건수 집계에서 제외)'],['이월','차년도 이월 (진행률·건수 집계에서 제외)'],['제외','제외 · 기타 사유 (진행률·건수 집계에서 제외)']]
+        .map(([v,l])=>`<option value="${v}" ${curSel===v?'selected':''}>${l}</option>`).join('')}</select>
+      <div id="m-reason-w" style="margin-top:8px;${isExcluded(t||{})?'':'display:none'}"><input id="m-reason" value="${esc((t&&t.exclReason)||'')}" placeholder="집계 제외 사유 (예: 2027년 사업계획으로 이월, 발주처 요청으로 취소)"></div>
       <div class="hint">진행률을 바꿔도 여기서 지정한 상태는 그대로 유지됩니다.${t&&t.statusLegacy&&t.statusLegacy!==taskStatus(t)?` <b style="color:var(--amber)">예전 데이터의 상태값 「${esc(t.statusLegacy)}」이(가) 현재 진행률(${t.progress}%)과 맞지 않아 화면에는 「${esc(taskStatus(t))}」로 표시 중입니다. 실제 상태가 다르면 위에서 지정해 저장하세요.</b>`:''}</div></div>
     <div class="modal-foot">
       <button class="btn btn-line" onclick="closeModal()">취소</button>
@@ -1733,7 +1968,11 @@ function saveTask(id){
   const assignees=[...document.querySelectorAll('#m-assign .assign-chip.sel')].map(b=>b.dataset.a);
   const progress=clampPct(parseInt($('#m-prog').value||0,10));
   const sm=($('#m-status')||{}).value||'';
-  const applyStatus=t=>{if(sm)t.statusManual=sm;else delete t.statusManual;delete t.statusLegacy;};   // 상태 지정은 진행률과 별도 필드
+  const reason=(($('#m-reason')||{}).value||'').trim();
+  const applyStatus=t=>{   // 상태 지정은 진행률과 별도 필드. 취소·이월은 '제외' + 구분값(예전 화면 호환)
+    if(EXCL_KINDS[sm]){t.statusManual='제외';t.exclKind=sm;}else{if(sm)t.statusManual=sm;else delete t.statusManual;delete t.exclKind;}
+    if(EXCLUDED_STATUSES.includes(t.statusManual))t.exclReason=reason;else delete t.exclReason;
+    delete t.statusLegacy;};
   if(id){
     const t=state.tasks.find(x=>x.id===id);
     if(!t){closeModal();toast('다른 곳에서 삭제된 항목이라 저장하지 못했습니다');render();return;}
@@ -1767,22 +2006,22 @@ function addMisc(){
 
 function openMissionKpi(){
   openModal(`
-    <h3>팀 미션 · 전략목표 목표 수정</h3>
+    <h3>팀 미션 · KPI 설정</h3>
     <div class="fld"><label>팀 미션</label><input id="m-mission" value="${esc(state.mission)}"></div>
-    <div class="hint" style="margin:-6px 0 14px">전략목표별 진척률(%)은 소속 후행지표의 평균으로 자동 계산됩니다. 아래는 참고용 목표치만 입력합니다.</div>
-    ${state.kpis.map((k,i)=>`
-      <div class="fld"><label>${esc(k.label)} — 목표(선택)</label>
-        <input id="kpi-frac-${i}" value="${esc(k.frac)}" placeholder="예) 40/85%, 5/50개, 0/3억원" oninput="document.getElementById('kpi-calc-${i}').textContent=kpiHint(this.value)">
-        <div class="hint" id="kpi-calc-${i}">${esc(kpiHint(k.frac))}</div>
-      </div>`).join('')}
+    <div class="hint" style="margin:-6px 0 14px">
+      <b>과제 진척률</b>(카드의 큰 숫자)은 하위업무 평균으로 자동 계산되며 여기서 입력하지 않습니다.<br>
+      <b>KPI</b>는 목표값·단위·실적 산정 기준을 따로 정합니다. <b>수동 입력</b>은 실제 성과값을 직접 넣고, <b>자동</b>은 해당 카테고리 과제의 평균 진척률·완료율·완료 과제 수를 실적으로 씁니다.
+      산정 기준이 <b>미정</b>이면 실적·달성률을 표시하지 않습니다. 달성률 = 실적 ÷ 목표 × 100(100% 초과 가능). 저장하면 변경 이력이 남습니다.</div>
+    ${state.kpis.map((k,i)=>kpiEditorHTML(k,i)).join('')}
     <div class="modal-foot">
       <button class="btn btn-line" onclick="closeModal()">취소</button>
       <button class="btn btn-pri" onclick="saveMissionKpi()">저장</button>
-    </div>`);
+    </div>`, true);
+  state.kpis.forEach((k,i)=>kpiPreview(i));
 }
 function saveMissionKpi(){
   state.mission=$('#m-mission').value;
-  state.kpis.forEach((k,i)=>{k.frac=$('#kpi-frac-'+i).value;});
+  state.kpis.forEach((k,i)=>{if($('#kt-'+i))kpiApplyEditor(k,i);});
   save();closeModal();render();toast('저장됨');
 }
 
@@ -1972,8 +2211,9 @@ function autoSnapshot(){
   const k=weekKey();
   const id='snap:'+k;
   sb.from(CLOUD_TABLE).select('id').eq('id',id).maybeSingle().then(({data,error})=>{
-    if(error||data)return;   // 이미 이번 주 기록 있음
-    sb.from(CLOUD_TABLE).upsert({id,data:{week:k,date:todayStr(),snapshot:cloudPayload()},updated_at:new Date().toISOString()}).then(()=>{
+    if(error||data)return;   // 이미 이번 주 자동 백업 있음(수동 백업은 다른 ID라 영향 없음)
+    const now=new Date();
+    sb.from(CLOUD_TABLE).upsert({id,data:{week:k,date:todayStr(),at:now.toISOString(),type:'auto',snapshot:cloudPayload()},updated_at:now.toISOString()}).then(()=>{
       if(view==='tools')render();
     });
   });
@@ -1983,6 +2223,7 @@ function loadSnapshots(cb){
   if(!cloudOn||!sb){snapList=[];cb&&cb();return;}
   sb.from(CLOUD_TABLE).select('id,data,updated_at').like('id','snap:%').order('id',{ascending:false}).then(({data,error})=>{
     snapList=(!error&&data)?data:[];
+    snapList.sort((a,b)=>String((b.data&&b.data.at)||b.updated_at||'').localeCompare(String((a.data&&a.data.at)||a.updated_at||'')));   // 최근 저장 순
     cb?cb():(view==='tools'&&render());
   });
 }
@@ -1992,7 +2233,7 @@ function snapGrowthBoard(id){
   // 기록 사본만 재계산해서 그림 — 현재 데이터(state)는 건드리지 않음(이미지 엔진 로드 실패·실시간 수신 중에도 안전)
   const snap=JSON.parse(JSON.stringify(row.data.snapshot));
   if(!snap._mig_zero)snap._mig_zero=true;
-  exportGrowthBoard(row.data.week,null,normalizeState(migrate(snap)));
+  exportGrowthBoard(snapWeek(row)+(snapType(row)==='manual'?' 수동':''),null,normalizeState(migrate(snap)));
 }
 function cloudState(){
   if(!SUPABASE_KEY)return 'off';
